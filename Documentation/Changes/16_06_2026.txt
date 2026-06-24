@@ -1,0 +1,59 @@
+NLQ ENGINE — SESSION SUMMARY
+=============================
+
+WHAT WE BUILT THIS SESSION
+---------------------------
+
+1. TRAINING PAIRS — NEW FILE (backend/core/training_pairs.json)
+   - JSON array of curated question→SQL pairs (capped at 50)
+   - Each entry has "natural" (the question), "sql" (correct query), "note" (jargon explanation)
+   - Solves the jargon problem — "slow movers", "whales", report names the LLM
+     can never infer from schema alone
+   - Admin-editable — companies replace the sample pairs with their own domain vocabulary
+   - Replaces seed_runner.py which blindly inserted into usage log with no validation
+
+2. TRAINING RUNNER — NEW FILE (training_runner.py)
+   - Loads training_pairs.json and validates each pair's SQL against the live DB
+   - Valid pairs → indexed into ChromaDB training_pairs collection
+   - Failed pairs → logged with error message so admin knows what SQL to fix
+   - On failure the expected SQL from the file is indexed, not whatever the LLM generated
+   - Flags: --validate-only for dry run without writing to ChromaDB
+   - Run manually: python training_runner.py
+   - Runs automatically on every /connect and /learn API call
+
+3. STORE UPDATED (backend/knowledge/store.py)
+   - Added TRAINING_COLLECTION = "training_pairs" — third ChromaDB collection
+     alongside schema_descriptions and (in V1) column_descriptions
+   - Added _get_named_collection() helper for named collection access
+   - Added index_training_pairs() — embeds natural language questions with SQL
+     stored in metadata
+   - Added retrieve_training_examples() — similarity search against training
+     collection, returns top-k matches above 0.3 threshold
+
+4. QUERY HEAD UPDATED (backend/heads/query_head.py)
+   - Imports retrieve_training_examples from store
+   - Few-shot step now pulls from both training pairs and usage logs
+   - Training pairs always injected first (highest signal), usage logs fill
+     remaining slots — deduplication by question text
+   - Total few-shot examples capped at 5
+
+5. ROUTES UPDATED (api/routes.py)
+   - Imports training_runner.run as run_training
+   - _run_setup() calls run_training() after index_descriptions (and index_columns in V1)
+   - Wrapped in try/except — bad training pairs file won't kill the setup flow
+
+6. SEED_RUNNER.PY REMOVED
+   - Superseded by training_runner.py
+   - training_runner validates SQL before indexing, uses ChromaDB instead of
+     usage log, and auto-runs on /learn — seed_runner did none of this
+
+CURRENT PIPELINE (query time)
+------------------------------
+intent guard → RAG tables → few-shot (training pairs first, then usage logs)
+→ glossary lookup → SQL generation → SQL guard → execute → log → respond
+
+WHAT'S NEXT
+-----------
+- Seed training_pairs.json with company-specific jargon during onboarding
+- Training Pair Marketplace — export anonymized pairs, share community packs
+  across companies in the same industry (e.g. warehouse, e-commerce, HR)

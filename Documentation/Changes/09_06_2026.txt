@@ -1,0 +1,78 @@
+NLQ ENGINE — SESSION SUMMARY
+=============================
+
+WHAT WE BUILT THIS SESSION
+---------------------------
+
+1. FEW-SHOT RAG (usage_tracker.py)
+   - Added get_similar_queries() — embeds incoming question + all past logged
+     queries, ranks by cosine similarity, returns top 3 matches above 0.3 threshold
+   - Every successful query is logged. System gets smarter with every question asked.
+
+2. PROMPT BUILDER UPDATED (prompt_builder.py)
+   - build_sql_generation_prompt() now accepts optional `examples` parameter
+   - Few-shot examples injected as "similar questions answered correctly before"
+   - Added rule: select human-readable columns (name, not id) on JOINs
+
+3. RELATION BUILDER — NEW FILE (relation_builder.py)
+   - Builds NetworkX directed graph from schema FK relationships
+   - find_join_path() finds shortest JOIN path between any two tables
+   - find_join_paths_for_tables() finds all paths for a set of tables
+   - format_joins_for_prompt() formats as "orders.customer_id = customers.id"
+   - Tested: correctly found 3-hop path customers → orders → order_items → products
+
+4. SELF-CORRECTION LOOP (query_head.py)
+   - If SQL execution fails (syntax error, wrong column), feeds the error back to LLM
+   - One retry max — no infinite loops
+   - Security blocks (SQL guard) are NOT retried — intentional
+   - Logs the corrected query as if it worked first try
+
+5. PROMPT BUILDER v2 (prompt_builder.py)
+   - Added build_sql_retry_prompt() — shows model its failed SQL + DB error + schema
+   - Added `join_paths` parameter to SQL gen prompt
+   - Injected as "VERIFIED JOIN PATHS — use exactly these"
+
+6. QUERY HEAD UPDATED (query_head.py)
+   - Step 4 now calls relation_builder — computes FK paths for relevant tables
+   - Passes join_paths into prompt builder
+   - Self-correction loop wired in after execute step
+
+7. GPU FIX
+   - RTX 4050 (6GB VRAM) couldn't fit llama3.1:8b fully — 25% CPU spillover
+   - Switched SQL_MODEL to llama3.2:3b — fits 100% on GPU
+   - Speed: 25 sec → 3-5 sec per question
+
+8. BUSINESS GLOSSARY (glossary_loader.py + glossary.json)
+   - load_glossary() reads glossary.json from disk — loaded once at module import
+   - match_glossary() keyword-matches incoming question against glossary entries
+     and their aliases (e.g. "AOV" matches "average order value")
+   - format_glossary_for_prompt() formats matched entries as a BUSINESS DEFINITIONS
+     block injected into the prompt
+   - Glossary entries define exact SQL formulas — LLM uses them verbatim
+
+9. PROMPT BUILDER UPDATED (prompt_builder.py)
+   - build_sql_generation_prompt() gains glossary_context param
+   - BUSINESS DEFINITIONS block injected between schema and rules sections
+   - Added rule: if definitions provided, use exact formulas; apply unit conversions
+     in SQL only (e.g. divide by 3600 for "per hour"), never modify the formula
+   - build_sql_retry_prompt() also gains glossary_context — definitions stay
+     visible during self-correction so the fix doesn't regress on formulas
+
+10. QUERY HEAD UPDATED (query_head.py)
+    - Imports glossary_loader (load_glossary, match_glossary, format_glossary_for_prompt)
+    - _GLOSSARY loaded at module level — one load per process, not per query
+    - New pipeline step 3: glossary lookup → match + format before SQL generation
+    - glossary_context passed into build_sql_generation_prompt
+
+CURRENT PIPELINE (query time)
+------------------------------
+intent guard → RAG tables → glossary lookup → SQL generation → SQL guard
+→ execute → log → respond
+
+WHAT'S NEXT
+-----------
+- Column-level RAG (filter columns for fat tables)
+- Sensitive column detection + admin confirmation
+- Dynamic DB connection via /connect endpoint
+- Multi-DB adapters (Postgres, MySQL, MSSQL)
+- React frontend + Docker

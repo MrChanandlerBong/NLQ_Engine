@@ -1,0 +1,96 @@
+{
+  "_comment": [
+    "ANCHOR RULES — keyword-to-table mappings for query routing.",
+    "",
+    "Each rule has three fields:",
+    "  keywords : list of words that trigger this rule (matched against question words, lowercase)",
+    "  table    : exact table name to inject into the schema",
+    "  enforce  : true  = activity table, SQL MUST reference it or a retry is triggered",
+    "             false = entity/master table, injected for JOIN context only, not enforced",
+    "",
+    "Guidelines:",
+    "  - Use only single words specific enough not to false-positive",
+    "  - Multi-word business terms (e.g. 'slow movers') belong in glossary.json instead",
+    "  - enforce=false for master/dimension tables (inventory, bins, users)",
+    "  - enforce=true  for transactional flow tables (received, picked, dispatched, etc.)",
+    "  - Table names must exactly match what the DB schema returns"
+  ],
+  "rules": [
+    {
+      "keywords": ["item", "items", "product", "products", "sku", "material", "stock", "inventory", "on-hand", "qty", "quantity"],
+      "table": "tblinventory",
+      "enforce": false,
+      "_comment": "Master data — inject for context, not enforced"
+    },
+    {
+      "keywords": ["bin", "bins", "storage", "location", "locations", "shelf", "shelves", "aisle", "aisles", "rack"],
+      "table": "tblstoragebin",
+      "enforce": false
+    },
+    {
+      "keywords": ["user", "users", "operator", "operators", "hht", "handheld"],
+      "table": "tblhhtuser",
+      "enforce": false
+    },
+    {
+      "keywords": ["master", "masters", "basicdata", "catalog"],
+      "table": "tblimbasicdata1",
+      "enforce": false
+    },
+    {
+      "keywords": ["preinbound", "pre-inbound", "asn", "advance"],
+      "table": "tblpreinboundheader",
+      "enforce": true
+    },
+    {
+      "keywords": ["received", "receipt", "receipts", "grn", "receiving"],
+      "table": "tblgrheader",
+      "enforce": true
+    },
+    {
+      "keywords": ["grline", "gr-line"],
+      "table": "tblgrline",
+      "enforce": true
+    },
+    {
+      "keywords": ["staged", "staging"],
+      "table": "tblstagingheader",
+      "enforce": true
+    },
+    {
+      "keywords": ["putaway", "put-away", "stowed", "stowing"],
+      "table": "tblputawayline",
+      "enforce": true
+    },
+    {
+      "keywords": ["inbound", "inwards"],
+      "table": "tblinboundheader",
+      "enforce": true
+    },
+    {
+      "keywords": ["preoutbound", "pre-outbound"],
+      "table": "tblpreoutboundheader",
+      "enforce": true
+    },
+    {
+      "keywords": ["order", "orders", "ordered", "salesorder", "sales-order"],
+      "table": "tblpreoutboundline",
+      "enforce": true
+    },
+    {
+      "keywords": ["picked", "picking", "picks", "picker", "pickers"],
+      "table": "tblpickupline",
+      "enforce": true
+    },
+    {
+      "keywords": ["quality", "qc", "inspection", "inspected"],
+      "table": "tblqualityheader",
+      "enforce": true
+    },
+    {
+      "keywords": ["dispatched", "dispatch", "shipped", "shipping", "delivered", "delivery", "deliveries", "sold", "sales"],
+      "table": "tbloutboundline",
+      "enforce": true
+    }
+  ]
+}

@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NLQ Engine — Build Roadmap</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #0d0d0d;
+    --surface:   #141414;
+    --surface2:  #1c1c1c;
+    --border:    #2a2a2a;
+    --text:      #e8e8e8;
+    --muted:     #666;
+    --done-bg:   #0d1f14;
+    --done-bd:   #1a4d28;
+    --done-tag:  #22c55e;
+    --next-bg:   #0f1a2e;
+    --next-bd:   #1e3a6e;
+    --next-tag:  #3b82f6;
+    --new-bg:    #1f1506;
+    --new-bd:    #4d3000;
+    --new-tag:   #f59e0b;
+    --later-bg:  #141414;
+    --later-bd:  #2a2a2a;
+    --later-tag: #888;
+    --blocked-bg:#1f0a0a;
+    --blocked-bd:#4d1515;
+    --blocked-tag:#ef4444;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 0 0 80px;
+  }
+
+  /* HEADER */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 28px 40px 24px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .header-left h1 {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.5px;
+    color: #fff;
+  }
+  .header-left p {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 4px;
+    font-family: var(--mono);
+  }
+  .stats {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .stat { text-align: right; }
+  .stat-num {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1;
+    color: #fff;
+  }
+  .stat-label {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  /* CONTROLS */
+  .controls {
+    padding: 20px 40px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .filter-btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 5px 12px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.3px;
+  }
+  .filter-btn:hover { border-color: #555; color: var(--text); }
+  .filter-btn.active { background: var(--surface2); color: #fff; border-color: #555; }
+  .filter-sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+  .progress-bar-wrap {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .progress-bar {
+    width: 160px;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--done-tag);
+    border-radius: 2px;
+    transition: width 0.4s ease;
+  }
+  .progress-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* PHASE HEADERS */
+  .phase {
+    padding: 32px 40px 0;
+  }
+  .phase-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .phase-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* GRID */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 10px;
+    padding: 0 40px;
+  }
+
+  /* CARD */
+  .card {
+    border-radius: 6px;
+    padding: 14px 16px;
+    border: 1px solid;
+    cursor: pointer;
+    transition: transform 0.1s, opacity 0.2s;
+    position: relative;
+    user-select: none;
+  }
+  .card:hover { transform: translateY(-1px); }
+  .card.hidden { display: none; }
+  .card.done    { background: var(--done-bg);    border-color: var(--done-bd); }
+  .card.next    { background: var(--next-bg);    border-color: var(--next-bd); }
+  .card.new     { background: var(--new-bg);     border-color: var(--new-bd); }
+  .card.later   { background: var(--later-bg);   border-color: var(--later-bd); }
+  .card.blocked { background: var(--blocked-bg); border-color: var(--blocked-bd); }
+
+  .card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .card-left { display: flex; align-items: flex-start; gap: 9px; }
+
+  .tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: 3px;
+    white-space: nowrap;
+    margin-top: 1px;
+    flex-shrink: 0;
+  }
+  .card.done    .tag { background: #0d2b18; color: var(--done-tag); }
+  .card.next    .tag { background: #0f2040; color: var(--next-tag); }
+  .card.new     .tag { background: #2a1c00; color: var(--new-tag); }
+  .card.later   .tag { background: #1e1e1e; color: var(--later-tag); }
+  .card.blocked .tag { background: #2a0a0a; color: var(--blocked-tag); }
+
+  .card-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: #fff;
+    line-height: 1.3;
+  }
+  .card-desc {
+    font-size: 12px;
+    color: #999;
+    line-height: 1.5;
+    margin-bottom: 10px;
+  }
+  .card-meta {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .chip {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    background: #1e1e1e;
+    color: #666;
+    border: 1px solid #2a2a2a;
+  }
+  .chip.file { color: #7dd3fc; border-color: #1e3a5f; background: #0c1e33; }
+
+  /* PRIORITY SELECTOR */
+  .priority-select {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 3px 6px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--muted);
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    outline: none;
+  }
+  .priority-select:focus { border-color: #555; }
+
+  /* DONE STRIKETHROUGH */
+  .card.done .card-title { color: #666; text-decoration: line-through; text-decoration-color: #444; }
+  .card.done .card-desc  { color: #444; }
+
+  /* DONE CHECK */
+  .check-btn {
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    border: 1px solid #333;
+    background: transparent;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+    transition: all 0.15s;
+    color: transparent;
+    font-size: 11px;
+  }
+  .card.done .check-btn {
+    background: var(--done-tag);
+    border-color: var(--done-tag);
+    color: #000;
+  }
+  .check-btn:hover { border-color: var(--done-tag); }
+
+  /* EMPTY STATE */
+  .empty {
+    grid-column: 1/-1;
+    text-align: center;
+    padding: 60px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+
+  /* FOOTER */
+  footer {
+    margin-top: 48px;
+    padding: 20px 40px;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  @media (max-width: 600px) {
+    header, .controls, .phase, .grid, footer { padding-left: 16px; padding-right: 16px; }
+    .stats { gap: 16px; }
+    .progress-bar-wrap { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>nlq-engine / roadmap</h1>
+    <p id="lastUpdated">loading...</p>
+  </div>
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-num" id="doneCount">0</div>
+      <div class="stat-label">shipped</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num" id="nextCount">0</div>
+      <div class="stat-label">in queue</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num" id="totalCount">0</div>
+      <div class="stat-label">total</div>
+    </div>
+  </div>
+</header>
+
+<div class="controls">
+  <button class="filter-btn active" data-filter="all">All</button>
+  <button class="filter-btn" data-filter="done">Shipped</button>
+  <button class="filter-btn" data-filter="next">Up next</button>
+  <button class="filter-btn" data-filter="new">New ideas</button>
+  <button class="filter-btn" data-filter="later">Later</button>
+  <button class="filter-btn" data-filter="blocked">Blocked</button>
+  <div class="filter-sep"></div>
+  <button class="filter-btn" data-filter="llm">LLM layer</button>
+  <button class="filter-btn" data-filter="api">API</button>
+  <button class="filter-btn" data-filter="frontend">Frontend</button>
+  <button class="filter-btn" data-filter="security">Security</button>
+  <button class="filter-btn" data-filter="export">Export</button>
+  <button class="filter-btn" data-filter="differentiator">⭐ Differentiators</button>
+  <div class="progress-bar-wrap">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <span class="progress-label" id="progressLabel">0%</span>
+  </div>
+</div>
+
+<div id="board"></div>
+
+<footer>
+  <span>nlq-engine · privacy-first natural language to SQL</span>
+  <span id="footerStats">—</span>
+</footer>
+
+<script>
+const ITEMS = [
+  // ─── SHIPPED ───────────────────────────────────────────────────────────────
+  {
+    id: 'intent-guard', status: 'done', category: ['security', 'llm'],
+    title: 'Intent guard',
+    desc: 'LLM screens every question for injection/exfiltration attempts using llama3.2:3b. Fails closed — weird response = blocked.',
+    files: ['intent_guard.py'], effort: 'done', phase: 'Security layer'
+  },
+  {
+    id: 'sql-guard', status: 'done', category: ['security'],
+    title: 'SQL guard',
+    desc: 'Regex blocks DROP/DELETE/INSERT/ALTER/TRUNCATE before the DB sees them. No LLM — deterministic and fast.',
+    files: ['sql_guard.py'], effort: 'done', phase: 'Security layer'
+  },
+  {
+    id: 'schema-crawler', status: 'done', category: ['llm'],
+    title: 'Schema crawler',
+    desc: 'Extracts tables, columns, FKs, and sample rows from any SQLAlchemy-connected DB.',
+    files: ['schema_crawler.py'], effort: 'done', phase: 'Setup phase'
+  },
+  {
+    id: 'schema-enricher', status: 'done', category: ['llm'],
+    title: 'Schema enricher',
+    desc: 'LLM describes each table and column in plain English. Output cached to schema_enrichment.json.',
+    files: ['schema_enricher.py'], effort: 'done', phase: 'Setup phase'
+  },
+  {
+    id: 'rag-store', status: 'done', category: ['llm'],
+    title: 'RAG vector store',
+    desc: 'ChromaDB + sentence-transformers. Embeds table descriptions, retrieves top-5 relevant tables per question.',
+    files: ['store.py'], effort: 'done', phase: 'Setup phase'
+  },
+  {
+    id: 'few-shot', status: 'done', category: ['llm'],
+    title: 'Few-shot RAG from usage tracker',
+    desc: 'Embeds past successful queries, retrieves top-3 similar examples at query time. System gets smarter with every question.',
+    files: ['usage_tracker.py'], effort: 'done', phase: 'Query phase'
+  },
+  {
+    id: 'relation-builder', status: 'done', category: ['llm'],
+    title: 'Relation builder',
+    desc: 'NetworkX FK graph. Finds shortest JOIN path between relevant tables. Injects as verified JOIN paths into prompt.',
+    files: ['relation_builder.py'], effort: 'done', phase: 'Query phase'
+  },
+  {
+    id: 'self-correct', status: 'done', category: ['llm'],
+    title: 'Self-correction loop',
+    desc: 'SQL fails → feed error back to model → retry once. Security blocks are never retried. Logs corrected query.',
+    files: ['query_head.py'], effort: 'done', phase: 'Query phase'
+  },
+  {
+    id: 'glossary', status: 'done', category: ['llm'],
+    title: 'Business glossary',
+    desc: 'Admin defines custom metrics in glossary.json. Formulas are immutable — unit conversions happen in generated SQL only.',
+    files: ['glossary.json', 'glossary_loader.py'], effort: 'done', phase: 'Setup phase'
+  },
+  {
+    id: 'fastapi', status: 'done', category: ['api'],
+    title: 'FastAPI server',
+    desc: 'Endpoints: /connect, /learn, /ask, /status, /export. Setup phase runs in background thread. Poll /status.',
+    files: ['api/routes.py'], effort: 'done', phase: 'API'
+  },
+  {
+    id: 'excel-export', status: 'done', category: ['export'],
+    title: 'Excel export',
+    desc: 'Question as bold header row, data below, auto-sized columns. Streams .xlsx back as download.',
+    files: ['api/routes.py'], effort: 'done', phase: 'Export'
+  },
+  {
+    id: 'gpu-fix', status: 'done', category: ['llm'],
+    title: 'GPU fix (3b on GPU)',
+    desc: 'RTX 4050 6GB VRAM. Switched SQL_MODEL to llama3.2:3b — fits 100% on GPU. 25s → 3-5s per question.',
+    files: ['query_head.py'], effort: 'done', phase: 'Performance'
+  },
+
+  // ─── NEXT TO BUILD ────────────────────────────────────────────────────────
+  {
+    id: 'column-rag', status: 'next', category: ['llm'],
+    title: 'Column-level RAG',
+    desc: 'Right now RAG retrieves relevant tables. Also embed and retrieve relevant columns. Critical for tables with 50+ columns.',
+    files: ['store.py'], effort: '~2hrs', phase: 'Query phase'
+  },
+  {
+    id: 'whitelist-guard', status: 'next', category: ['security'],
+    title: 'Table whitelist in SQL guard',
+    desc: 'Block queries that reference tables not in the crawled schema. Stops access to system tables (sqlite_master, pg_catalog) on any DB dialect.',
+    files: ['sql_guard.py'], effort: '~1hr', phase: 'Security layer'
+  },
+  {
+    id: 'column-aliases', status: 'next', category: ['llm'],
+    title: 'Column aliases in enricher',
+    desc: 'Enrich mp_id → "employee ID, same as worker_id". Enricher flags abbreviations, admin confirms. Stored in schema_enrichment.json.',
+    files: ['schema_enricher.py'], effort: '~2hrs', phase: 'Setup phase'
+  },
+  {
+    id: 'enricher-fix', status: 'next', category: ['llm'],
+    title: 'Enricher preamble fix',
+    desc: 'Strip "Here is the description..." preamble from LLM output. Cosmetic but affects RAG accuracy — cleaner descriptions = better vector matches.',
+    files: ['schema_enricher.py'], effort: '~15min', phase: 'Setup phase'
+  },
+  {
+    id: 'csv-export', status: 'next', category: ['export'],
+    title: 'CSV export',
+    desc: 'Built-in Python csv module. Stream StringIO buffer from /export/csv. Also feeds Power BI Desktop in one click.',
+    files: ['api/routes.py'], effort: '~20min', phase: 'Export'
+  },
+  {
+    id: 'docx-export', status: 'next', category: ['export'],
+    title: 'DOCX export',
+    desc: 'python-docx. Question as title, results as formatted table. /export/docx endpoint.',
+    files: ['api/routes.py'], effort: '~1hr', phase: 'Export'
+  },
+
+  // ─── NEW IDEAS ────────────────────────────────────────────────────────────
+  {
+    id: 'interactive-training', status: 'new', category: ['llm'],
+    title: 'Interactive training (LLM asks admin)',
+    desc: 'After auto-enrichment, LLM scores its own confidence per column. Flags uncertain ones (mp_id, flg_status) and asks admin to explain. One-time onboarding, answers saved permanently.',
+    files: ['schema_enricher.py'], effort: '~1 day', phase: 'Setup phase'
+  },
+  {
+    id: 'training-pairs', status: 'new', category: ['llm'],
+    title: 'Custom training pairs (max 50)',
+    desc: '"slow movers" → SQL for least-selling products. Admin provides company jargon pairs during setup. Separate ChromaDB collection, weighted higher than usage logs.',
+    files: ['training_pairs.json', 'store.py'], effort: '~1 day', phase: 'Setup phase'
+  },
+  {
+    id: 'synonyms', status: 'new', category: ['llm'],
+    title: 'Synonym expander',
+    desc: 'synonyms.json: client=customer, worker=employee. At query time, maps user terms to canonical table names. Injects note into prompt.',
+    files: ['synonyms.json', 'synonym_expander.py'], effort: '~2hrs', phase: 'Query phase'
+  },
+  {
+    id: 'disambiguation', status: 'new', category: ['llm', 'frontend'],
+    title: '"Did you mean?" disambiguation',
+    desc: '"Get me a list of IDs" is ambiguous. Detect generic terms, return clarification options as buttons. User picks one, question reruns.',
+    files: ['ambiguity_detector.py', 'query_head.py'], effort: '~1 day', phase: 'Query phase'
+  },
+  {
+    id: 'web-search-v1', status: 'new', category: ['llm'],
+    title: 'Web search — UI toggle mode',
+    desc: '"Data Mode" vs "Chat Mode" toggle. Chat Mode: SearXNG (self-hosted) + LLM summarizes results, no SQL. Keeps privacy-first story intact.',
+    files: ['web_search.py', 'api/routes.py'], effort: '~2 days', phase: 'Query phase'
+  },
+  {
+    id: 'sensitive-cols', status: 'new', category: ['security', 'frontend'],
+    title: 'Sensitive column confirm flow',
+    desc: 'LLM auto-detects PII columns (passwords, SSNs, emails). Admin confirms/edits list via setup wizard. Flagged columns never appear in results or exports.',
+    files: ['schema_enricher.py'], effort: '~1 day', phase: 'Setup phase'
+  },
+  {
+    id: 'query-decomposition', status: 'new', category: ['llm'],
+    title: 'Query decomposition',
+    desc: 'For questions spanning 4+ tables, break into sub-questions, answer each, combine. Handles complex report-style queries.',
+    files: ['query_head.py'], effort: '~2 days', phase: 'Query phase'
+  },
+
+  // ─── DIFFERENTIATORS (30k stars ideas) ──────────────────────────────────
+  {
+    id: 'schema-drift', status: 'new', category: ['llm', 'api', 'differentiator'],
+    title: 'Schema drift detection',
+    desc: 'Background job diffs current schema against last crawled schema. Alerts when tables are added/renamed/dropped or FKs change. "3 tables changed since last training. Re-learn recommended." Nobody in Text-to-SQL does this. Silent breakage is the #1 production complaint.',
+    files: ['schema_crawler.py', 'api/routes.py'], effort: '~1 day', phase: 'Differentiators'
+  },
+  {
+    id: 'multiturn', status: 'new', category: ['llm', 'api', 'differentiator'],
+    title: 'Multi-turn conversation',
+    desc: '"Show customers in Chennai" → "Now filter to those who ordered last month" → "Sort by total spend." Each question uses context from the previous one. Vanna retrieves independently per question — no conversation state. Every demo of every Text-to-SQL tool ends with "but you can\'t follow up."',
+    files: ['query_head.py', 'api/routes.py'], effort: '~2 days', phase: 'Differentiators'
+  },
+  {
+    id: 'confidence-score', status: 'new', category: ['llm', 'differentiator'],
+    title: 'Query confidence score',
+    desc: 'After generating SQL, LLM scores its own confidence (0-100%). Below threshold → auto-surface disambiguation instead of running bad SQL silently. Vanna looks identically confident whether it\'s right or hallucinating. Honesty is a product feature.',
+    files: ['query_head.py', 'prompt_builder.py'], effort: '~1 day', phase: 'Differentiators'
+  },
+  {
+    id: 'query-explain', status: 'new', category: ['llm', 'differentiator'],
+    title: 'Query explanation mode',
+    desc: 'After results, user can ask "why?" — system explains the SQL in plain English. "I looked at the orders table, filtered for this month, and summed total_amount." Non-technical users don\'t trust black boxes. Showing your work drives adoption.',
+    files: ['response_head.py', 'api/routes.py'], effort: '~1 day', phase: 'Differentiators'
+  },
+  {
+    id: 'readonly-provisioner', status: 'new', category: ['security', 'differentiator'],
+    title: 'Read-only role auto-provisioner',
+    desc: 'On /connect, generate a ready-to-run SQL script that creates a read-only user with exactly the right permissions and nothing else. "Run this on your DB, then use that connection string." Security teams love this. Every other tool just says "give us your connection string."',
+    files: ['api/routes.py', 'db_connector.py'], effort: '~2hrs', phase: 'Differentiators'
+  },
+  {
+    id: 'sensitive-masking', status: 'new', category: ['security', 'differentiator'],
+    title: 'Sensitive column masking',
+    desc: 'Auto-detect columns by name pattern (password, ssn, token, email, salary) AND by data pattern (regex on sample rows). Instead of just blocking, return *** in results unless user has explicit permission. Vanna has row-level security but not column-level detection + auto-masking.',
+    files: ['schema_enricher.py', 'query_head.py', 'sql_guard.py'], effort: '~2 days', phase: 'Differentiators'
+  },
+  {
+    id: 'training-marketplace', status: 'new', category: ['llm', 'differentiator'],
+    title: 'Training pair marketplace / import',
+    desc: 'Companies in the same industry ask the same questions. Let users export anonymised question/SQL pairs (no data, just schema patterns) and import community ones. Pre-built packs: "e-commerce DB," "warehouse DB," "HR system." Community flywheel — the more people use it, the better it gets. Vanna has nothing like this.',
+    files: ['store.py', 'training_pairs.json'], effort: '~3 days', phase: 'Differentiators'
+  },
+  {
+    id: 'anomaly-detect', status: 'new', category: ['llm', 'differentiator'],
+    title: 'Result anomaly detection',
+    desc: 'After a query runs, scan results for outliers before showing the user — $0 totals, a customer with 500 orders when average is 3, a date from 1900. Flag them inline. Turns a query tool into an analyst. Nobody in Text-to-SQL space does this.',
+    files: ['response_head.py'], effort: '~2 days', phase: 'Differentiators'
+  },
+  {
+    id: 'ambiguity-explain', status: 'new', category: ['llm', 'differentiator'],
+    title: 'Ambiguity explainer',
+    desc: 'When a question is ambiguous, don\'t just ask which table — explain WHY it\'s ambiguous. "The word \'revenue\' could mean orders.total_amount or payments.received_amount. Which do you want?" Explanation builds trust. Vanna just silently picks one interpretation.',
+    files: ['ambiguity_detector.py', 'query_head.py'], effort: '~1 day', phase: 'Differentiators'
+  },
+
+  // ─── LATER ───────────────────────────────────────────────────────────────
+  {
+    id: 'dynamic-db', status: 'later', category: ['api'],
+    title: 'Dynamic DB connection',
+    desc: 'Accept connection string at runtime via /connect. Right now DB path is hardcoded. This makes it work on any customer database.',
+    files: ['db_connector.py', 'api/routes.py'], effort: '~1 day', phase: 'API'
+  },
+  {
+    id: 'multi-db', status: 'later', category: ['api', 'llm'],
+    title: 'Multi-DB dialect prompts',
+    desc: 'LIMIT vs TOP, date functions per dialect. SQLAlchemy handles the connection — need dialect-aware prompt rules for Postgres, MySQL, MSSQL.',
+    files: ['prompt_builder.py', 'db_connector.py'], effort: '~1 day', phase: 'API'
+  },
+  {
+    id: 'react-frontend', status: 'later', category: ['frontend'],
+    title: 'React frontend',
+    desc: 'Chat UI, setup wizard, model picker, sensitive column confirmation, disambiguation buttons, Data/Chat mode toggle.',
+    files: ['frontend/'], effort: '~1 week', phase: 'Frontend'
+  },
+  {
+    id: 'docker', status: 'later', category: ['api'],
+    title: 'Docker Compose',
+    desc: 'Single-command install. Ollama + FastAPI backend + React frontend + ChromaDB all in one docker-compose.yml.',
+    files: ['docker-compose.yml'], effort: '~1 day', phase: 'Deployment'
+  },
+  {
+    id: 'readonly-wizard', status: 'later', category: ['security'],
+    title: 'Read-only user wizard',
+    desc: 'Generates the SQL the admin runs on their DB to create a read-only user with access only to data tables.',
+    files: ['api/routes.py'], effort: '~2hrs', phase: 'Security layer'
+  },
+  {
+    id: 'powerbi', status: 'later', category: ['export'],
+    title: 'Power BI button',
+    desc: 'CSV export with the right MIME type — Power BI Desktop imports it in one click. Real Push API (OAuth, Azure AD) only if a client specifically asks.',
+    files: ['api/routes.py'], effort: '~30min', phase: 'Export'
+  },
+  {
+    id: 'web-search-v2', status: 'later', category: ['llm'],
+    title: 'Web search — auto router',
+    desc: 'LLM classifies: DB query / general knowledge / hybrid. Can combine DB result + web context in one answer. v2 after toggle mode ships.',
+    files: ['router.py'], effort: '~3 days', phase: 'Query phase'
+  },
+  {
+    id: 'voice', status: 'later', category: ['frontend'],
+    title: 'Voice to text',
+    desc: 'Browser MediaRecorder → /transcribe → faster-whisper on RTX 4050 (2-3s) → fills chat input. Nothing in pipeline changes. Build after frontend exists.',
+    files: ['api/routes.py'], effort: '~1 day', phase: 'Frontend'
+  },
+  {
+    id: 'graphrag', status: 'later', category: ['llm'],
+    title: 'GraphRAG upgrade',
+    desc: 'Relation builder already handles FK traversal. Full GraphRAG only if complex multi-hop queries fail on real enterprise DBs. Currently overkill.',
+    files: ['relation_builder.py'], effort: '~3 days', phase: 'Query phase'
+  },
+];
+
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let filter = 'all';
+let statuses = {};
+
+function loadState() {
+  try {
+    const s = localStorage.getItem('nlq_roadmap_v2');
+    if (s) statuses = JSON.parse(s);
+  } catch(e) {}
+  ITEMS.forEach(item => {
+    if (!statuses[item.id]) statuses[item.id] = item.status;
+  });
+}
+
+function saveState() {
+  try { localStorage.setItem('nlq_roadmap_v2', JSON.stringify(statuses)); } catch(e) {}
+}
+
+// ─── RENDER ──────────────────────────────────────────────────────────────────
+const TAG_LABELS = { done:'shipped', next:'up next', new:'new idea', later:'later', blocked:'blocked' };
+const PHASES = ['Security layer', 'Setup phase', 'Query phase', 'API', 'Export', 'Performance', 'Differentiators', 'Frontend', 'Deployment'];
+
+function matchesFilter(item) {
+  const s = statuses[item.id] || item.status;
+  if (filter === 'all') return true;
+  if (['done','next','new','later','blocked'].includes(filter)) return s === filter;
+  return item.category.includes(filter);
+}
+
+function render() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+
+  const byPhase = {};
+  ITEMS.forEach(item => {
+    if (!matchesFilter(item)) return;
+    const ph = item.phase || 'Other';
+    if (!byPhase[ph]) byPhase[ph] = [];
+    byPhase[ph].push(item);
+  });
+
+  const orderedPhases = PHASES.filter(p => byPhase[p]);
+  const extraPhases = Object.keys(byPhase).filter(p => !PHASES.includes(p));
+
+  [...orderedPhases, ...extraPhases].forEach(phase => {
+    const items = byPhase[phase];
+    if (!items || items.length === 0) return;
+
+    const phaseEl = document.createElement('div');
+    phaseEl.className = 'phase';
+    phaseEl.innerHTML = `<div class="phase-title">${phase}</div>`;
+    board.appendChild(phaseEl);
+
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+
+    items.forEach(item => {
+      const s = statuses[item.id] || item.status;
+      const card = document.createElement('div');
+      card.className = `card ${s}`;
+      card.dataset.id = item.id;
+
+      const fileChips = item.files.map(f => `<span class="chip file">${f}</span>`).join('');
+      const effortChip = item.effort !== 'done' ? `<span class="chip">${item.effort}</span>` : '';
+
+      card.innerHTML = `
+        <div class="card-top">
+          <div class="card-left">
+            <button class="check-btn" title="Toggle done">${s === 'done' ? '✓' : ''}</button>
+            <span class="tag">${TAG_LABELS[s] || s}</span>
+          </div>
+          <select class="priority-select" title="Change priority">
+            <option value="done"   ${s==='done'   ?'selected':''}>shipped</option>
+            <option value="next"   ${s==='next'   ?'selected':''}>up next</option>
+            <option value="new"    ${s==='new'    ?'selected':''}>new idea</option>
+            <option value="later"  ${s==='later'  ?'selected':''}>later</option>
+            <option value="blocked"${s==='blocked'?'selected':''}>blocked</option>
+          </select>
+        </div>
+        <div class="card-title">${item.title}</div>
+        <div class="card-desc">${item.desc}</div>
+        <div class="card-meta">${fileChips}${effortChip}</div>
+      `;
+
+      // Check button
+      card.querySelector('.check-btn').addEventListener('click', e => {
+        e.stopPropagation();
+        statuses[item.id] = statuses[item.id] === 'done' ? (item.status === 'done' ? 'next' : item.status) : 'done';
+        saveState();
+        render();
+        updateStats();
+      });
+
+      // Priority select
+      card.querySelector('.priority-select').addEventListener('change', e => {
+        e.stopPropagation();
+        statuses[item.id] = e.target.value;
+        saveState();
+        render();
+        updateStats();
+      });
+
+      grid.appendChild(card);
+    });
+
+    if (grid.children.length === 0) {
+      grid.innerHTML = '<div class="empty">nothing here</div>';
+    }
+
+    board.appendChild(grid);
+  });
+
+  // Empty state
+  if (board.children.length === 0) {
+    board.innerHTML = '<div class="grid"><div class="empty">no items match this filter</div></div>';
+  }
+}
+
+function updateStats() {
+  const done  = ITEMS.filter(i => (statuses[i.id]||i.status) === 'done').length;
+  const next  = ITEMS.filter(i => (statuses[i.id]||i.status) === 'next').length;
+  const total = ITEMS.length;
+  const pct   = Math.round((done / total) * 100);
+
+  document.getElementById('doneCount').textContent = done;
+  document.getElementById('nextCount').textContent = next;
+  document.getElementById('totalCount').textContent = total;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressLabel').textContent = pct + '% shipped';
+  document.getElementById('footerStats').textContent =
+    `${done} shipped · ${next} up next · ${total - done - next} backlog`;
+  document.getElementById('lastUpdated').textContent =
+    `last updated ${new Date().toLocaleDateString('en-GB', {day:'numeric',month:'short',year:'numeric'})}`;
+}
+
+// ─── FILTERS ─────────────────────────────────────────────────────────────────
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    filter = btn.dataset.filter;
+    render();
+  });
+});
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+loadState();
+render();
+updateStats();
+</script>
+</body>
+</html>

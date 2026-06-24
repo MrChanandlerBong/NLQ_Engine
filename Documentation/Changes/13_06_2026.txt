@@ -1,0 +1,73 @@
+13 June 2026 — Major Bug Fixes for MSSQL / Multi-DB Support
+============================================================
+
+9 bugs identified, all fixed in this update.
+
+SHOWSTOPPER FIXES (these were why nothing worked):
+
+1. [query_head.py] FIXED: sys.path import hack created a SEPARATE module instance
+   of db_connector. When routes.py called set_db_url() with MSSQL connection string,
+   it updated backend.core.db_connector — but query_head.py was importing from a
+   different module object via sys.path. All queries ran against default SQLite.
+   → Changed all imports to proper package imports (backend.core.*, backend.llm.*, etc.)
+
+2. [schema_enricher.py] FIXED: Enrichment only saved to JSON AFTER the entire loop.
+   Killing mid-run = all progress lost. Old 3-table sample DB file stayed on disk.
+   → Now saves after EACH table (incremental). Supports resume if interrupted.
+   → On cache load, detects missing tables and enriches only those.
+
+3. [prompt_builder.py] FIXED: Prompt hardcoded "Generate a SQLite SQL query" even
+   when connected to MSSQL.
+   → Now accepts dialect parameter. Generates dialect-specific rules:
+     MSSQL: TOP N, GETDATE(), DATEADD, + concatenation, [brackets]
+     PostgreSQL: LIMIT, NOW(), INTERVAL, ||
+     MySQL: LIMIT, NOW(), DATE_SUB, CONCAT()
+     SQLite: LIMIT, datetime('now')
+
+OTHER FIXES:
+
+4. [query_head.py] top_k changed from 5 to 15 for RAG retrieval.
+   5 out of 200 tables = 2.5% coverage, too low.
+
+5. [intent_guard.py] FIXED: llama3.2:3b sometimes returns malformed responses.
+   Old code: any malformed response = blocked (fail closed).
+   New code: searches full response for SAFE/BLOCKED keywords, retries once on
+   malformed output, only blocks after two consecutive malformed responses.
+   Also: if intent LLM is completely down, fails OPEN (SQL guard still active).
+
+6. [query_head.py] SQL_MODEL changed from mistral-nemo:12b to llama3.2:3b.
+   12b model may not fit on RTX 4050 6GB VRAM.
+
+7. [schema_enricher.py] ENRICHMENT_MODEL changed from llama3.1:8b to llama3.2:3b.
+   Consistent with available GPU model.
+
+8. [response_head.py] RESPONSE_MODEL changed from llama3.1:8b to llama3.2:3b.
+
+9. [query_head.py] clean_sql() now accepts WITH (CTE) queries, not just SELECT.
+
+10. [routes.py] /connect now accepts optional force_refresh parameter (defaults false).
+    /learn still forces full refresh.
+
+IMPORTANT — AFTER DEPLOYING THESE CHANGES:
+1. DELETE your old schema_enrichment.json (it has the 3-table sample DB)
+2. DELETE the chroma_data folder (stale embeddings)  
+3. Run /connect with your MSSQL connection string + table whitelist
+4. The enricher will detect all tables are missing and enrich them incrementally
+5. If it gets interrupted, just /connect again — it resumes from where it stopped
+
+NEW FEATURE — TABLE WHITELIST:
+Pass a "tables" list in /connect to only crawl/enrich/index those tables.
+Example POST body:
+{
+  "db_url": "mssql+pyodbc://...",
+  "tables": ["CUSTOMERMASTER", "ITEMMASTER", "SALESINVOICE", "SALESRETURNHEADER", 
+             "SALESRETURNLINE", "STOCKADJUSTMENT", "STOCKRECEIPTHEADER", "STOCKRECEIPTLINE",
+             "SUPPLIERINVOICEHEADER", "SUPPLIERINVOICELINE", "PICKLISTHEADER", "PICKLISTLINE",
+             "PURCHASERETURNHEADER", "PURCHASERETURNLINE", "PERIODICHEADER", "PERIODICLINE",
+             "PERPETUALHEADER", "PERPETUALLINE", "tblbusinesspartner", "tblemployee",
+             "tbldriver", "tbldeliveryheader", "tbldeliveryline", "tblgrheader", "tblgrline",
+             "tblbilling", "tblbomheader", "tblbomline"]
+}
+
+If "tables" is null or omitted, all tables are crawled (old behavior).
+Files changed: db_connector.py, schema_crawler.py, schema_enricher.py, routes.py

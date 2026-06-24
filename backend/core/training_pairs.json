@@ -1,0 +1,851 @@
+[
+  {
+    "natural": "Run the picking report for past 1 month.",
+    "sql": "SELECT * FROM tblpickupheader WHERE pick_ctd_on >= DATEADD(MONTH, -1, GETDATE())",
+    "note": "'picking report' = tblpickupheader. correct timestamp column is pick_ctd_on. 'past 1 month' = DATEADD(MONTH, -1, GETDATE())"
+  },
+  {
+    "natural": "Run the putaway report for past 1 month.",
+    "sql": "SELECT * FROM tblputawayline WHERE pa_ctd_on >= DATEADD(MONTH, -1, GETDATE())",
+    "note": "'putaway report' = tblputawayline. 'past 1 month' = DATEADD(MONTH, -1, GETDATE())"
+  },
+  {
+    "natural": "Run inventory report.",
+    "sql": "SELECT * FROM tblinventory WHERE inv_qty > 0 AND inv_id IN (SELECT MAX(inv_id) FROM tblinventory GROUP BY itm_code, barcode_id)",
+    "note": "'inventory report' = tblinventory, latest record per item+barcode using MAX(inv_id) subquery, only positive inv_qty quantities"
+  },
+  {
+    "natural": "Show me the number of failed outbound orders today.",
+    "sql": "SELECT COUNT(*) FROM tbloutboundheader WHERE processed_status_id = 100 AND CAST(ctd_on AS DATE) = CAST(GETDATE() AS DATE)",
+    "note": "'failed outbound orders' = tbloutboundheader where processed_status_id=100 (10=success, 100=failure). 'today' = CAST(ctd_on AS DATE) = CAST(GETDATE() AS DATE)"
+  },
+  {
+    "natural": "Show me the number of failed inbound orders today.",
+    "sql": "SELECT COUNT(*) FROM tblinboundheader WHERE processed_status_id = 100 AND CAST(ctd_on AS DATE) = CAST(GETDATE() AS DATE)",
+    "note": "'failed inbound orders' = tblinboundheader where processed_status_id=100 (10=success, 100=failure). 'today' = CAST(ctd_on AS DATE) = CAST(GETDATE() AS DATE)"
+  },
+  {
+    "natural": "Is this item no.'B00006G-BLWT-06X07F_PH' available in masters?",
+    "sql": "SELECT CASE WHEN EXISTS (SELECT 1 FROM tblimbasicdata1 WHERE itm_code = 'B00006G-BLWT-06X07F_PH') THEN 'yes' ELSE 'no' END AS result",
+    "note": "'available in masters' = check tblimbasicdata1 for itm_code existence using EXISTS"
+  },
+  {
+    "natural": "What is the total outbound order quantity for customer no '1000034' today?",
+    "sql": "SELECT SUM(ord_qty) FROM tblpreoutboundline WHERE ship_to_code = '1000034' AND CAST(pre_ob_ctd_on AS DATE) = CAST(GETDATE() AS DATE)",
+    "note": "'outbound order quantity' = SUM(ord_qty) from tblpreoutboundline. customer no = ship_to_code. 'today' = CAST(pre_ob_ctd_on AS DATE) = CAST(GETDATE() AS DATE)"
+  },
+  {
+    "natural": "Is this inbound orderno. '181640200' pushed to SAP?",
+    "sql": "SELECT CASE WHEN sap_flag = 0 THEN 'yes' ELSE 'no' END AS result FROM tblgrheader WHERE ref_doc_no = '181640200'",
+    "note": "'pushed to SAP' = sap_flag=0 means yes in tblgrheader. ref_doc_no is the inbound order number."
+  },
+  {
+    "natural": "What is the total inbound orders confirmed today?",
+    "sql": "SELECT COUNT(*) FROM tblinboundheader WHERE CAST(ctd_on AS DATE) = CAST(GETDATE() AS DATE) AND status_id = 24",
+    "note": "'confirmed inbound orders' = tblinboundheader where status_id=24. 'today' = CAST(ctd_on AS DATE) = CAST(GETDATE() AS DATE)"
+  },
+  {
+    "natural": "What is the total outbound orders delivered today?",
+    "sql": "SELECT COUNT(*) FROM tbloutboundheader WHERE CAST(dlv_ctd_on AS DATE) = CAST(GETDATE() AS DATE) AND status_id = 59",
+    "note": "'delivered outbound orders' = tbloutboundheader where status_id=59. 'today' = CAST(dlv_ctd_on AS DATE) = CAST(GETDATE() AS DATE)"
+  },
+  {
+    "natural": "Which storage bins have had the most putaway activity in the last 30 days?",
+    "sql": "SELECT tblstoragebin.st_bin, COUNT(*) AS PutawayCount FROM tblstoragebin JOIN tblputawayline ON tblstoragebin.st_bin = tblputawayline.cnf_st_bin WHERE tblputawayline.pa_ctd_on >= DATEADD(DAY, -30, GETDATE()) AND tblputawayline.is_deleted = 0 GROUP BY tblstoragebin.st_bin ORDER BY PutawayCount DESC",
+    "note": "tblstoragebin joins tblputawayline on st_bin = cnf_st_bin (confirmed storage bin). pa_ctd_on is the putaway created-on timestamp. No TOP N — return all bins ranked by activity."
+  },
+  {
+    "natural": "Show all pre-outbound orders.",
+    "sql": "SELECT * FROM tblpreoutboundline",
+    "note": "'pre-outbound orders' = tblpreoutboundline"
+  },
+  {
+    "natural": "Show orders created today.",
+    "sql": "SELECT * FROM tblpreoutboundline WHERE CAST(pre_ob_ctd_on AS DATE) = CAST(GETDATE() AS DATE)",
+    "note": "pre_ob_ctd_on is the created-on timestamp column in tblpreoutboundline. 'today' = CAST(pre_ob_ctd_on AS DATE) = CAST(GETDATE() AS DATE)"
+  },
+  {
+    "natural": "Show orders created in the last 7 days.",
+    "sql": "SELECT * FROM tblpreoutboundline WHERE pre_ob_ctd_on >= DATEADD(DAY, -7, GETDATE())",
+    "note": "'last 7 days' = pre_ob_ctd_on >= DATEADD(DAY, -7, GETDATE())"
+  },
+  {
+    "natural": "Show all orders for item code 12474423.",
+    "sql": "SELECT * FROM tblpreoutboundline WHERE itm_code = '12474423'",
+    "note": "itm_code is stored as a string in tblpreoutboundline"
+  },
+  {
+    "natural": "Show records for sales order 222040470.",
+    "sql": "SELECT * FROM tblpreoutboundline WHERE sales_order_number = 222040470",
+    "note": "sales_order_number in tblpreoutboundline is numeric (no quotes)"
+  },
+  {
+    "natural": "Show details for reference document 1195603.",
+    "sql": "SELECT * FROM tblpreoutboundline WHERE ref_doc_no = '1195603'",
+    "note": "ref_doc_no is the reference document number column in tblpreoutboundline"
+  },
+  {
+    "natural": "Show all orders with status Order Received.",
+    "sql": "SELECT * FROM tblpreoutboundline WHERE status_text = 'Order Received'",
+    "note": "status_text holds human-readable status values such as 'Order Received'"
+  },
+  {
+    "natural": "How many orders are available in each status?",
+    "sql": "SELECT status_text, COUNT(*) AS total_orders FROM tblpreoutboundline GROUP BY status_text",
+    "note": "'count by status' = GROUP BY status_text"
+  },
+  {
+    "natural": "Show total ordered quantity for each item.",
+    "sql": "SELECT itm_code, SUM(ord_qty) AS total_quantity FROM tblpreoutboundline GROUP BY itm_code",
+    "note": "ord_qty is the ordered quantity column in tblpreoutboundline"
+  },
+  {
+    "natural": "Show top 10 items based on ordered quantity.",
+    "sql": "SELECT TOP 10 itm_code, SUM(ord_qty) AS total_quantity FROM tblpreoutboundline GROUP BY itm_code ORDER BY total_quantity DESC",
+    "note": "'top 10 items' = TOP 10 ... ORDER BY total_quantity DESC"
+  },
+  {
+    "natural": "Show all orders from warehouse 200.",
+    "sql": "SELECT * FROM tblpreoutboundline WHERE wh_id = 200",
+    "note": "wh_id is the numeric warehouse identifier in tblpreoutboundline"
+  },
+  {
+    "natural": "Show sales orders having multiple lines.",
+    "sql": "SELECT sales_order_number, COUNT(*) AS line_count FROM tblpreoutboundline GROUP BY sales_order_number HAVING COUNT(*) > 1",
+    "note": "'multiple lines' = HAVING COUNT(*) > 1 after GROUP BY sales_order_number"
+  },
+  {
+    "natural": "How many items are present in each sales order?",
+    "sql": "SELECT sales_order_number, COUNT(itm_code) AS item_count FROM tblpreoutboundline GROUP BY sales_order_number",
+    "note": "item_count = COUNT(itm_code) grouped by sales_order_number"
+  },
+  {
+    "natural": "Show the latest 20 orders.",
+    "sql": "SELECT TOP 20 * FROM tblpreoutboundline ORDER BY pre_ob_ctd_on DESC",
+    "note": "'latest orders' = ORDER BY pre_ob_ctd_on DESC with TOP N"
+  },
+  {
+    "natural": "Show active orders.",
+    "sql": "SELECT * FROM tblpreoutboundline WHERE is_deleted = 0",
+    "note": "'active orders' = is_deleted = 0 in tblpreoutboundline"
+  },
+  {
+    "natural": "Which item has the highest ordered quantity?",
+    "sql": "SELECT TOP 1 itm_code, SUM(ord_qty) AS total_quantity FROM tblpreoutboundline GROUP BY itm_code ORDER BY total_quantity DESC",
+    "note": "'highest ordered quantity' = TOP 1 ... ORDER BY total_quantity DESC"
+  },
+  {
+    "natural": "How many unique items are ordered?",
+    "sql": "SELECT COUNT(DISTINCT itm_code) AS unique_items FROM tblpreoutboundline",
+    "note": "'unique items' = COUNT(DISTINCT itm_code)"
+  },
+  {
+    "natural": "Show all sales orders containing item 12474423.",
+    "sql": "SELECT DISTINCT sales_order_number FROM tblpreoutboundline WHERE itm_code = '12474423'",
+    "note": "DISTINCT sales_order_number filtered by itm_code"
+  },
+  {
+    "natural": "Which sales order contains the maximum number of items?",
+    "sql": "SELECT TOP 1 sales_order_number, COUNT(*) AS item_count FROM tblpreoutboundline GROUP BY sales_order_number ORDER BY item_count DESC",
+    "note": "'maximum number of items' = TOP 1 ... ORDER BY item_count DESC"
+  },
+  {
+    "natural": "How many orders were created today?",
+    "sql": "SELECT COUNT(*) AS total_orders FROM tblpreoutboundline WHERE CAST(pre_ob_ctd_on AS DATE) = CAST(GETDATE() AS DATE)",
+    "note": "count version of 'orders created today' using pre_ob_ctd_on"
+  },
+  {
+    "natural": "Show all orders for a specific customer.",
+    "sql": "SELECT * FROM tblpreoutboundline WHERE customer_code = 'CUST001'",
+    "note": "customer_code is the customer identifier column in tblpreoutboundline (example value 'CUST001')"
+  },
+  {
+    "natural": "Show total quantity ordered for each sales order.",
+    "sql": "SELECT sales_order_number, SUM(ord_qty) AS total_quantity FROM tblpreoutboundline GROUP BY sales_order_number",
+    "note": "SUM(ord_qty) grouped by sales_order_number"
+  },
+  {
+    "natural": "Show orders created between two dates.",
+    "sql": "SELECT * FROM tblpreoutboundline WHERE pre_ob_ctd_on BETWEEN '2026-01-01' AND '2026-01-31'",
+    "note": "'between two dates' = pre_ob_ctd_on BETWEEN start AND end"
+  },
+  {
+    "natural": "Show orders awaiting processing.",
+    "sql": "SELECT * FROM tblpreoutboundline WHERE status_text = 'Order Received' AND is_completed = 0",
+    "note": "'awaiting processing' = status_text='Order Received' AND is_completed=0"
+  },
+  {
+    "natural": "Show the count of orders for each item.",
+    "sql": "SELECT itm_code, COUNT(*) AS order_count FROM tblpreoutboundline GROUP BY itm_code",
+    "note": "order_count = COUNT(*) grouped by itm_code"
+  },
+  {
+    "natural": "Show all pre-inbound records.",
+    "sql": "SELECT * FROM tblpreinboundline",
+    "note": "'pre-inbound records' = tblpreinboundline"
+  },
+  {
+    "natural": "Show all GR Open records.",
+    "sql": "SELECT * FROM tblpreinboundline WHERE status_text = 'GR Open'",
+    "note": "'GR Open' is a status_text value in tblpreinboundline"
+  },
+  {
+    "natural": "Show all records for item code 16252.",
+    "sql": "SELECT * FROM tblpreinboundline WHERE itm_code = '16252'",
+    "note": "itm_code is stored as a string in tblpreinboundline"
+  },
+  {
+    "natural": "Show all records for warehouse 100.",
+    "sql": "SELECT * FROM tblpreinboundline WHERE wh_id = 100",
+    "note": "wh_id is the warehouse identifier column in tblpreinboundline"
+  },
+  {
+    "natural": "Show total ordered quantity by item.",
+    "sql": "SELECT itm_code, SUM(ord_qty) AS total_qty FROM tblpreinboundline GROUP BY itm_code",
+    "note": "ord_qty is the ordered quantity column in tblpreinboundline"
+  },
+  {
+    "natural": "Show all records created by MW_AMS.",
+    "sql": "SELECT * FROM tblpreinboundline WHERE ctd_by = 'MW_AMS'",
+    "note": "ctd_by is the created-by user column in tblpreinboundline"
+  },
+  {
+    "natural": "Show records received in the last 30 days.",
+    "sql": "SELECT * FROM tblpreinboundline WHERE ctd_on >= DATEADD(DAY,-30,GETDATE())",
+    "note": "ctd_on is the created-on timestamp column in tblpreinboundline; 'last 30 days' = DATEADD(DAY,-30,GETDATE())"
+  },
+  {
+    "natural": "Count records by status.",
+    "sql": "SELECT status_text, COUNT(*) total_records FROM tblpreinboundline GROUP BY status_text",
+    "note": "counts grouped by status_text in tblpreinboundline"
+  },
+  {
+    "natural": "Show all pick lines.",
+    "sql": "SELECT * FROM tblpickupline",
+    "note": "'pick lines' = tblpickupline"
+  },
+  {
+    "natural": "Show all picked items.",
+    "sql": "SELECT * FROM tblpickupline WHERE pick_cnf_qty > 0",
+    "note": "'picked items' = pick_cnf_qty > 0 (confirmed pick quantity)"
+  },
+  {
+    "natural": "Show records assigned to picker Dawood.",
+    "sql": "SELECT * FROM tblpickupline WHERE ass_picker_id='Dawood'",
+    "note": "ass_picker_id is the assigned picker identifier column in tblpickupline"
+  },
+  {
+    "natural": "Show all records in quality status.",
+    "sql": "SELECT * FROM tblpickupline WHERE status_text='In Quality'",
+    "note": "'In Quality' is a status_text value in tblpickupline"
+  },
+  {
+    "natural": "Show total allocated quantity by item.",
+    "sql": "SELECT itm_code, SUM(alloc_qty) total_alloc_qty FROM tblpickupline GROUP BY itm_code",
+    "note": "alloc_qty is the allocated quantity column in tblpickupline"
+  },
+  {
+    "natural": "Show all pick records for warehouse 200.",
+    "sql": "SELECT * FROM tblpickupline WHERE wh_id=200",
+    "note": "wh_id is the warehouse identifier column in tblpickupline"
+  },
+  {
+    "natural": "Count pick records by picker.",
+    "sql": "SELECT ass_picker_id, COUNT(*) total_records FROM tblpickupline GROUP BY ass_picker_id",
+    "note": "counts grouped by ass_picker_id in tblpickupline"
+  },
+  {
+    "natural": "Show sales orders currently in quality check.",
+    "sql": "SELECT sales_order_number, itm_code, status_text FROM tblpickupline WHERE status_text='In Quality'",
+    "note": "'in quality check' = status_text='In Quality' in tblpickupline"
+  },
+  {
+    "natural": "Show all putaway records.",
+    "sql": "SELECT * FROM tblputawayline",
+    "note": "'putaway records' = tblputawayline"
+  },
+  {
+    "natural": "Show all receipt confirmed records.",
+    "sql": "SELECT * FROM tblputawayline WHERE status_text='Receipt Confirmed'",
+    "note": "'Receipt Confirmed' is a status_text value in tblputawayline"
+  },
+  {
+    "natural": "Show all putaway records for warehouse 100.",
+    "sql": "SELECT * FROM tblputawayline WHERE wh_id=100",
+    "note": "wh_id is the warehouse identifier column in tblputawayline"
+  },
+  {
+    "natural": "Show all putaway records for item 20777999.",
+    "sql": "SELECT * FROM tblputawayline WHERE itm_code='20777999'",
+    "note": "itm_code is stored as a string in tblputawayline"
+  },
+  {
+    "natural": "Show all putaway records for item 15-81696.",
+    "sql": "SELECT * FROM tblputawayline WHERE itm_code='15-81696'",
+    "note": "itm_code values can include hyphens, e.g. '15-81696'"
+  },
+  {
+    "natural": "Show total putaway quantity by item.",
+    "sql": "SELECT itm_code, SUM(pa_qty) total_putaway_qty FROM tblputawayline GROUP BY itm_code",
+    "note": "pa_qty is the putaway quantity column in tblputawayline"
+  },
+  {
+    "natural": "Show confirmed putaway quantity by item.",
+    "sql": "SELECT itm_code, SUM(pa_cnf_qty) total_confirmed_qty FROM tblputawayline GROUP BY itm_code",
+    "note": "pa_cnf_qty is the confirmed putaway quantity column, distinct from pa_qty"
+  },
+  {
+    "natural": "Show records put away by user 4475.",
+    "sql": "SELECT * FROM tblputawayline WHERE pa_ctd_by='4475'",
+    "note": "pa_ctd_by is the user who created/performed the putaway in tblputawayline"
+  },
+  {
+    "natural": "Show putaway records created today.",
+    "sql": "SELECT * FROM tblputawayline WHERE CAST(pa_ctd_on AS DATE)=CAST(GETDATE() AS DATE)",
+    "note": "pa_ctd_on is the created-on timestamp column in tblputawayline"
+  },
+  {
+    "natural": "Count putaway records by status.",
+    "sql": "SELECT status_text, COUNT(*) total_records FROM tblputawayline GROUP BY status_text",
+    "note": "counts grouped by status_text in tblputawayline"
+  },
+  {
+    "natural": "Show top 10 items by putaway quantity.",
+    "sql": "SELECT TOP 10 itm_code, SUM(pa_qty) total_qty FROM tblputawayline GROUP BY itm_code ORDER BY total_qty DESC",
+    "note": "'top 10 items by putaway quantity' = TOP 10 ... ORDER BY total_qty DESC"
+  },
+  {
+    "natural": "Which storage bins have had no putaway activity in the last 30 days?",
+    "sql": "SELECT s.st_bin FROM tblstoragebin s LEFT JOIN tblputawayline p ON s.st_bin = p.cnf_st_bin AND p.pa_ctd_on >= DATEADD(DAY, -30, GETDATE()) AND p.is_deleted = 0 WHERE s.is_deleted = 0 AND p.cnf_st_bin IS NULL",
+    "note": "CRITICAL PATTERN: 'no activity' requires LEFT JOIN with date filter in ON clause (not WHERE), then WHERE right_key IS NULL to find unmatched rows. Moving the date filter to WHERE converts LEFT JOIN to INNER JOIN."
+  },
+  {
+    "natural": "Which storage bins have had the least putaway activity in the last 30 days?",
+    "sql": "SELECT s.st_bin, COUNT(p.cnf_st_bin) AS PutawayCount FROM tblstoragebin s LEFT JOIN tblputawayline p ON s.st_bin = p.cnf_st_bin AND p.pa_ctd_on >= DATEADD(DAY, -30, GETDATE()) AND p.is_deleted = 0 WHERE s.is_deleted = 0 GROUP BY s.st_bin ORDER BY PutawayCount ASC",
+    "note": "CRITICAL PATTERN: 'least activity' uses LEFT JOIN with date in ON clause + COUNT(right_col) which returns 0 for unmatched. ORDER BY ASC so bins with zero activity appear first."
+  },
+  {
+    "natural": "Which items have never been picked?",
+    "sql": "SELECT i.itm_code FROM tblimbasicdata1 i LEFT JOIN tblpickupline p ON i.itm_code = p.itm_code WHERE p.itm_code IS NULL AND i.is_deleted = 0",
+    "note": "'never picked' = LEFT JOIN item master to pickup lines, WHERE right side IS NULL"
+  },
+  {
+    "natural": "Show all goods receipts created today.",
+    "sql": "SELECT * FROM tblgrheader WHERE CAST(ctd_on AS DATE) = CAST(GETDATE() AS DATE)",
+    "note": "'goods receipts' = tblgrheader. ctd_on is the created-on timestamp."
+  },
+  {
+    "natural": "How many goods receipt lines were processed today?",
+    "sql": "SELECT COUNT(*) FROM tblgrline WHERE CAST(gr_ctd_on AS DATE) = CAST(GETDATE() AS DATE)",
+    "note": "'goods receipt lines' = tblgrline. gr_ctd_on is the GR line created-on timestamp."
+  },
+  {
+    "natural": "Show goods receipts not yet pushed to SAP.",
+    "sql": "SELECT * FROM tblgrheader WHERE sap_flag IS NULL",
+    "note": "sap_flag=0 means pushed. NULL means not yet pushed. Counter-intuitive."
+  },
+  {
+    "natural": "What is the current stock quantity for item 20777999?",
+    "sql": "SELECT itm_code, barcode_id, inv_qty AS stock_qty FROM tblinventory WHERE itm_code = '20777999' AND inv_qty > 0 AND inv_id IN (SELECT MAX(inv_id) FROM tblinventory WHERE itm_code = '20777999' GROUP BY itm_code, barcode_id)",
+    "note": "inv_qty is the stock quantity column. Use MAX(inv_id) subquery to get the latest record per item+barcode."
+  },
+  {
+    "natural": "Which items have zero stock?",
+    "sql": "SELECT DISTINCT itm_code FROM tblinventory WHERE inv_id IN (SELECT MAX(inv_id) FROM tblinventory GROUP BY itm_code, barcode_id) AND (inv_qty <= 0 OR inv_qty IS NULL)",
+    "note": "'zero stock' = inv_qty <= 0 or NULL on the latest inventory record per item+barcode"
+  },
+  {
+    "natural": "How many unique storage bins do we have?",
+    "sql": "SELECT COUNT(DISTINCT st_bin) FROM tblstoragebin WHERE is_deleted = 0",
+    "note": "'unique storage bins' = COUNT(DISTINCT st_bin) with is_deleted=0 filter"
+  },
+  {
+    "natural": "Show all storage bins in warehouse 100.",
+    "sql": "SELECT st_bin FROM tblstoragebin WHERE wh_id = 100 AND is_deleted = 0",
+    "note": "wh_id is the warehouse identifier in tblstoragebin"
+  },
+  {
+    "natural": "Show all quality check records created today.",
+    "sql": "SELECT * FROM tblqualityheader WHERE CAST(qa_ctd_on AS DATE) = CAST(GETDATE() AS DATE)",
+    "note": "'quality check records' = tblqualityheader. qa_ctd_on is the quality created-on timestamp."
+  },
+  {
+    "natural": "How many items are currently in quality check?",
+    "sql": "SELECT COUNT(*) FROM tblqualityline WHERE status_text = 'In Quality'",
+    "note": "'in quality check' = status_text='In Quality' in tblqualityline"
+  },
+  {
+    "natural": "Show all staging records.",
+    "sql": "SELECT * FROM tblstagingheader",
+    "note": "'staging records' = tblstagingheader"
+  },
+  {
+    "natural": "Show staging lines for warehouse 200.",
+    "sql": "SELECT * FROM tblstagingline WHERE wh_id = 200",
+    "note": "wh_id is the warehouse identifier in tblstagingline"
+  },
+  {
+    "natural": "Show all active handheld users.",
+    "sql": "SELECT * FROM tblhhtuser WHERE is_deleted = 0",
+    "note": "'handheld users' or 'HHT users' = tblhhtuser. is_deleted=0 for active."
+  },
+  {
+    "natural": "How many HHT users are registered?",
+    "sql": "SELECT COUNT(*) FROM tblhhtuser WHERE is_deleted = 0",
+    "note": "'HHT users' = tblhhtuser"
+  },
+  {
+    "natural": "Show all outbound deliveries completed today.",
+    "sql": "SELECT * FROM tbloutboundheader WHERE status_id = 59 AND CAST(dlv_ctd_on AS DATE) = CAST(GETDATE() AS DATE)",
+    "note": "status_id=59 means delivered. dlv_ctd_on is the delivery created-on timestamp."
+  },
+  {
+    "natural": "Show outbound lines for a specific sales order.",
+    "sql": "SELECT * FROM tbloutboundline WHERE sales_order_number = '222040470'",
+    "note": "sales_order_number in tbloutboundline links to outbound order details"
+  },
+  {
+    "natural": "How many inbound orders are pending confirmation?",
+    "sql": "SELECT COUNT(*) FROM tblinboundheader WHERE status_id != 24 AND is_deleted = 0",
+    "note": "status_id=24 is confirmed. != 24 means pending. is_deleted=0 for active records."
+  },
+  {
+    "natural": "Show inbound line details for a specific purchase order.",
+    "sql": "SELECT * FROM tblinboundline WHERE ref_doc_no = '181640200'",
+    "note": "ref_doc_no is the reference document number (PO number) in tblinboundline"
+  },
+  {
+    "natural": "Show all putaway headers created in the last 7 days.",
+    "sql": "SELECT * FROM tblputawayheader WHERE pa_ctd_on >= DATEADD(DAY, -7, GETDATE())",
+    "note": "'putaway headers' = tblputawayheader. pa_ctd_on is the putaway created-on timestamp."
+  },
+  {
+    "natural": "Show the item code and putaway quantity for items received today along with their storage bin.",
+    "sql": "SELECT p.itm_code, p.pa_qty, p.cnf_st_bin FROM tblputawayline p JOIN tblgrline g ON p.ref_doc_no = g.ref_doc_no WHERE CAST(p.pa_ctd_on AS DATE) = CAST(GETDATE() AS DATE) AND p.is_deleted = 0",
+    "note": "Multi-table: putaway line joined to GR line via ref_doc_no. cnf_st_bin is the confirmed storage bin."
+  },
+  {
+    "natural": "How many putaway records were created per day in the last week?",
+    "sql": "SELECT CAST(pa_ctd_on AS DATE) AS putaway_date, COUNT(*) AS record_count FROM tblputawayline WHERE pa_ctd_on >= DATEADD(DAY, -7, GETDATE()) GROUP BY CAST(pa_ctd_on AS DATE) ORDER BY putaway_date DESC",
+    "note": "Daily trend query: CAST timestamp AS DATE for grouping, ordered descending for most recent first."
+  },
+  {
+    "natural": "Show the top 5 pickers by number of picks this month.",
+    "sql": "SELECT TOP 5 ass_picker_id, COUNT(*) AS pick_count FROM tblpickupline WHERE pick_ctd_on >= DATEADD(MONTH, -1, GETDATE()) AND pick_cnf_qty > 0 GROUP BY ass_picker_id ORDER BY pick_count DESC",
+    "note": "'top 5 pickers' = TOP 5 ... ORDER BY pick_count DESC. pick_cnf_qty > 0 = confirmed picks only. ass_picker_id = assigned picker."
+  },
+  {
+    "natural": "Show all inbound records for item 16252.",
+    "sql": "SELECT *\nFROM tblpreinboundline\nWHERE itm_code='16252'",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show all inbound records for purchase order 4500012345.",
+    "sql": "SELECT *\nFROM tblpreinboundline\nWHERE purchase_order_number='4500012345'",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show all records by supplier.",
+    "sql": "SELECT supplier_name,\nCOUNT(*) AS total_records\nFROM tblpreinboundline\nGROUP BY supplier_name",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show all records with status GR Open.",
+    "sql": "SELECT *\nFROM tblpreinboundline\nWHERE status_text='GR Open'",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show total order quantity by item.",
+    "sql": "SELECT itm_code,\nSUM(ord_qty) total_qty\nFROM tblpreinboundline\nGROUP BY itm_code",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show top 10 items by inbound quantity.",
+    "sql": "SELECT TOP 10 itm_code,\nSUM(ord_qty) total_qty\nFROM tblpreinboundline\nGROUP BY itm_code\nORDER BY total_qty DESC",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show all records for warehouse 100.",
+    "sql": "SELECT *\nFROM tblpreinboundline\nWHERE wh_id=100",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Count records by warehouse.",
+    "sql": "SELECT wh_id,\nCOUNT(*) total_records\nFROM tblpreinboundline\nGROUP BY wh_id",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show all picked records.",
+    "sql": "SELECT *\nFROM tblpickupline\nWHERE pick_cnf_qty > 0",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show all unpicked records.",
+    "sql": "SELECT *\nFROM tblpickupline\nWHERE ISNULL(pick_cnf_qty,0)=0",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show picker wise workload.",
+    "sql": "SELECT ass_picker_id,\nCOUNT(*) total_lines\nFROM tblpickupline\nGROUP BY ass_picker_id",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show total allocated quantity by picker.",
+    "sql": "SELECT ass_picker_id,\nSUM(alloc_qty) total_qty\nFROM tblpickupline\nGROUP BY ass_picker_id",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show all records for pick list number.",
+    "sql": "SELECT *\nFROM tblpickupline\nWHERE pick_list_number='PL001'",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show all records for sales order.",
+    "sql": "SELECT *\nFROM tblpickupline\nWHERE sales_order_number='SO001'",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show all records in quality status.",
+    "sql": "SELECT *\nFROM tblpickupline\nWHERE status_text='In Quality'",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show item wise picked quantity.",
+    "sql": "SELECT itm_code,\nSUM(pick_cnf_qty) total_picked\nFROM tblpickupline\nGROUP BY itm_code",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show top 10 picked items.",
+    "sql": "SELECT TOP 10 itm_code,\nSUM(pick_cnf_qty) total_picked\nFROM tblpickupline\nGROUP BY itm_code\nORDER BY total_picked DESC",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show all confirmed putaway records.",
+    "sql": "SELECT *\nFROM tblputawayline\nWHERE pa_cnf_qty > 0",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show all pending putaway records.",
+    "sql": "SELECT *\nFROM tblputawayline\nWHERE ISNULL(pa_cnf_qty,0)=0",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show putaway quantity by item.",
+    "sql": "SELECT itm_code,\nSUM(pa_qty) total_qty\nFROM tblputawayline\nGROUP BY itm_code",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show confirmed quantity by item.",
+    "sql": "SELECT itm_code,\nSUM(pa_cnf_qty) total_confirmed\nFROM tblputawayline\nGROUP BY itm_code",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show putaway records by user.",
+    "sql": "SELECT pa_ctd_by,\nCOUNT(*) total_records\nFROM tblputawayline\nGROUP BY pa_ctd_by",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show records created today.",
+    "sql": "SELECT *\nFROM tblputawayline\nWHERE CAST(pa_ctd_on AS DATE)=CAST(GETDATE() AS DATE)",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show records by storage section.",
+    "sql": "SELECT *\nFROM tblputawayline\nWHERE storage_Section_id='A'",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show records by confirmed storage bin.",
+    "sql": "SELECT *\nFROM tblputawayline\nWHERE cnf_st_bin='A-04-19-A3'",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show top 10 items by putaway quantity.",
+    "sql": "SELECT TOP 10 itm_code,\nSUM(pa_qty) total_qty\nFROM tblputawayline\nGROUP BY itm_code\nORDER BY total_qty DESC",
+    "note": "Imported from set3.txt"
+  },
+  {
+    "natural": "Show inbound records created today.",
+    "sql": "SELECT * FROM tblpreinboundline\nWHERE CAST(ctd_on AS DATE)=CAST(GETDATE() AS DATE)",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show inbound records created yesterday.",
+    "sql": "SELECT * FROM tblpreinboundline\nWHERE CAST(ctd_on AS DATE)=CAST(DATEADD(DAY,-1,GETDATE()) AS DATE)",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show inbound records created this month.",
+    "sql": "SELECT * FROM tblpreinboundline\nWHERE MONTH(ctd_on)=MONTH(GETDATE())\nAND YEAR(ctd_on)=YEAR(GETDATE())",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show records for supplier ABC.",
+    "sql": "SELECT * FROM tblpreinboundline\nWHERE supplier_name='ABC'",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Count inbound records by supplier.",
+    "sql": "SELECT supplier_name,COUNT(*)\nFROM tblpreinboundline\nGROUP BY supplier_name",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show top 5 suppliers by inbound quantity.",
+    "sql": "SELECT TOP 5 supplier_name,SUM(ord_qty)\nFROM tblpreinboundline\nGROUP BY supplier_name\nORDER BY SUM(ord_qty) DESC",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show records with quantity greater than 100.",
+    "sql": "SELECT *\nFROM tblpreinboundline\nWHERE ord_qty > 100",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show records with quantity less than 10.",
+    "sql": "SELECT *\nFROM tblpreinboundline\nWHERE ord_qty < 10",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show records with zero quantity.",
+    "sql": "SELECT *\nFROM tblpreinboundline\nWHERE ord_qty = 0",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show duplicate purchase orders.",
+    "sql": "SELECT purchase_order_number,COUNT(*)\nFROM tblpreinboundline\nGROUP BY purchase_order_number\nHAVING COUNT(*) > 1",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show item-wise inbound quantity.",
+    "sql": "SELECT itm_code,SUM(ord_qty)\nFROM tblpreinboundline\nGROUP BY itm_code",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show warehouse-wise inbound quantity.",
+    "sql": "SELECT wh_id,SUM(ord_qty)\nFROM tblpreinboundline\nGROUP BY wh_id",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show status-wise inbound count.",
+    "sql": "SELECT status_text,COUNT(*)\nFROM tblpreinboundline\nGROUP BY status_text",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show open GR records.",
+    "sql": "SELECT *\nFROM tblpreinboundline\nWHERE status_text='GR Open'",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show records received in last 30 days.",
+    "sql": "SELECT *\nFROM tblpreinboundline\nWHERE ctd_on >= DATEADD(DAY,-30,GETDATE())",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show records by user MW_AMS.",
+    "sql": "SELECT *\nFROM tblpreinboundline\nWHERE ctd_by='MW_AMS'",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show top 10 items by inbound quantity.",
+    "sql": "SELECT TOP 10 itm_code,SUM(ord_qty)\nFROM tblpreinboundline\nGROUP BY itm_code\nORDER BY SUM(ord_qty) DESC",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show bottom 10 items by inbound quantity.",
+    "sql": "SELECT TOP 10 itm_code,SUM(ord_qty)\nFROM tblpreinboundline\nGROUP BY itm_code\nORDER BY SUM(ord_qty)",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show item count by supplier.",
+    "sql": "SELECT supplier_name,COUNT(DISTINCT itm_code)\nFROM tblpreinboundline\nGROUP BY supplier_name",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show total inbound quantity.",
+    "sql": "SELECT SUM(ord_qty)\nFROM tblpreinboundline",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show all records assigned to picker Dawood.",
+    "sql": "SELECT *\nFROM tblpickupline\nWHERE ass_picker_id='Dawood'",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show all records assigned to picker NASEEMDHANSAY.",
+    "sql": "SELECT *\nFROM tblpickupline\nWHERE ass_picker_id='NASEEMDHANSAY'",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show picker-wise allocated quantity.",
+    "sql": "SELECT ass_picker_id,SUM(alloc_qty)\nFROM tblpickupline\nGROUP BY ass_picker_id",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show picker-wise picked quantity.",
+    "sql": "SELECT ass_picker_id,SUM(pick_cnf_qty)\nFROM tblpickupline\nGROUP BY ass_picker_id",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show top picker by picked quantity.",
+    "sql": "SELECT TOP 1 ass_picker_id,SUM(pick_cnf_qty)\nFROM tblpickupline\nGROUP BY ass_picker_id\nORDER BY SUM(pick_cnf_qty) DESC",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show records awaiting picking.",
+    "sql": "SELECT *\nFROM tblpickupline\nWHERE ISNULL(pick_cnf_qty,0)=0",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show fully picked records.",
+    "sql": "SELECT *\nFROM tblpickupline\nWHERE pick_cnf_qty=alloc_qty",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show partially picked records.",
+    "sql": "SELECT *\nFROM tblpickupline\nWHERE pick_cnf_qty<alloc_qty\nAND pick_cnf_qty>0",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show quality records.",
+    "sql": "SELECT *\nFROM tblpickupline\nWHERE status_text='In Quality'",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Count records by status.",
+    "sql": "SELECT status_text,COUNT(*)\nFROM tblpickupline\nGROUP BY status_text",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show top 10 items by picked quantity.",
+    "sql": "SELECT TOP 10 itm_code,SUM(pick_cnf_qty)\nFROM tblpickupline\nGROUP BY itm_code\nORDER BY SUM(pick_cnf_qty) DESC",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show total allocated quantity.",
+    "sql": "SELECT SUM(alloc_qty)\nFROM tblpickupline",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show total picked quantity.",
+    "sql": "SELECT SUM(pick_cnf_qty)\nFROM tblpickupline",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show pick efficiency by picker.",
+    "sql": "SELECT ass_picker_id,\nSUM(pick_cnf_qty)*100.0/SUM(alloc_qty) AS efficiency\nFROM tblpickupline\nGROUP BY ass_picker_id",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show latest picking activity.",
+    "sql": "SELECT TOP 20 *\nFROM tblpickupline\nORDER BY ctd_on DESC",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show pending putaway records.",
+    "sql": "SELECT *\nFROM tblputawayline\nWHERE ISNULL(pa_cnf_qty,0)=0",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show putaway quantity by warehouse.",
+    "sql": "SELECT wh_id,SUM(pa_qty)\nFROM tblputawayline\nGROUP BY wh_id",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show putaway quantity by item.",
+    "sql": "SELECT itm_code,SUM(pa_qty)\nFROM tblputawayline\nGROUP BY itm_code",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show confirmed quantity by item.",
+    "sql": "SELECT itm_code,SUM(pa_cnf_qty)\nFROM tblputawayline\nGROUP BY itm_code",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show top 10 items by confirmed quantity.",
+    "sql": "SELECT TOP 10 itm_code,SUM(pa_cnf_qty)\nFROM tblputawayline\nGROUP BY itm_code\nORDER BY SUM(pa_cnf_qty) DESC",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show records created this week.",
+    "sql": "SELECT *\nFROM tblputawayline\nWHERE pa_ctd_on >= DATEADD(DAY,-7,GETDATE())",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show records by creator.",
+    "sql": "SELECT pa_ctd_by,COUNT(*)\nFROM tblputawayline\nGROUP BY pa_ctd_by",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show records by status.",
+    "sql": "SELECT status_text,COUNT(*)\nFROM tblputawayline\nGROUP BY status_text",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show records by storage section.",
+    "sql": "SELECT storage_section_id,COUNT(*)\nFROM tblputawayline\nGROUP BY storage_section_id",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show top storage bins by quantity.",
+    "sql": "SELECT cnf_st_bin,SUM(pa_cnf_qty)\nFROM tblputawayline\nGROUP BY cnf_st_bin\nORDER BY SUM(pa_cnf_qty) DESC",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show warehouse with maximum putaway quantity.",
+    "sql": "SELECT TOP 1 wh_id,SUM(pa_qty)\nFROM tblputawayline\nGROUP BY wh_id\nORDER BY SUM(pa_qty) DESC",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show warehouse with minimum putaway quantity.",
+    "sql": "SELECT TOP 1 wh_id,SUM(pa_qty)\nFROM tblputawayline\nGROUP BY wh_id\nORDER BY SUM(pa_qty)",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "Show total putaway quantity.",
+    "sql": "SELECT SUM(pa_qty)\nFROM tblputawayline",
+    "note": "Imported from set4.txt"
+  },
+  {
+    "natural": "what are the top 10 slow moving products in the last 6 months",
+    "sql": "WITH RecentOutbound AS ( SELECT itm_code, SUM(dlv_qty) AS total_dispatched FROM tbloutboundline WHERE dlv_ctd_on >= DATEADD(MONTH, -6, GETDATE()) GROUP BY itm_code ) SELECT TOP 10 rs.itm_code, rs.total_dispatched FROM RecentOutbound rs ORDER BY rs.total_dispatched ASC",
+    "note": "Auto-learned from critic critic"
+  },
+  {
+    "natural": "what was the stock on 22 may 2025",
+    "sql": "SELECT cur.itm_code, cur.inv_qty - COALESCE(pa.total_in, 0) + COALESCE(pk.total_out, 0) AS stock_on_date FROM (SELECT itm_code, SUM(inv_qty) AS inv_qty FROM tblinventory WHERE inv_qty > 0 AND inv_id IN (SELECT MAX(inv_id) FROM tblinventory GROUP BY itm_code, barcode_id) GROUP BY itm_code) cur LEFT JOIN (SELECT itm_code, SUM(pa_qty) AS total_in FROM tblputawayline WHERE pa_cnf_on > '2025-05-22' GROUP BY itm_code) pa ON cur.itm_code = pa.itm_code LEFT JOIN (SELECT itm_code, SUM(pick_cnf_qty) AS total_out FROM tblpickupline WHERE pick_cnf_on > '2025-05-22' GROUP BY itm_code) pk ON cur.itm_code = pk.itm_code"
+  },
+  {
+    "natural": "show inventory as of 1st january 2025",
+    "sql": "SELECT cur.itm_code, cur.inv_qty - COALESCE(pa.total_in, 0) + COALESCE(pk.total_out, 0) AS stock_on_date FROM (SELECT itm_code, SUM(inv_qty) AS inv_qty FROM tblinventory WHERE inv_qty > 0 AND inv_id IN (SELECT MAX(inv_id) FROM tblinventory GROUP BY itm_code, barcode_id) GROUP BY itm_code) cur LEFT JOIN (SELECT itm_code, SUM(pa_qty) AS total_in FROM tblputawayline WHERE pa_cnf_on > '2025-01-01' GROUP BY itm_code) pa ON cur.itm_code = pa.itm_code LEFT JOIN (SELECT itm_code, SUM(pick_cnf_qty) AS total_out FROM tblpickupline WHERE pick_cnf_on > '2025-01-01' GROUP BY itm_code) pk ON cur.itm_code = pk.itm_code"
+  },
+  {
+    "natural": "what was the stock of item A100 on 15 march 2025",
+    "sql": "SELECT cur.itm_code, cur.inv_qty - COALESCE(pa.total_in, 0) + COALESCE(pk.total_out, 0) AS stock_on_date FROM (SELECT itm_code, SUM(inv_qty) AS inv_qty FROM tblinventory WHERE itm_code = 'A100' AND inv_qty > 0 AND inv_id IN (SELECT MAX(inv_id) FROM tblinventory WHERE itm_code = 'A100' GROUP BY itm_code, barcode_id) GROUP BY itm_code) cur LEFT JOIN (SELECT itm_code, SUM(pa_qty) AS total_in FROM tblputawayline WHERE itm_code = 'A100' AND pa_cnf_on > '2025-03-15' GROUP BY itm_code) pa ON cur.itm_code = pa.itm_code LEFT JOIN (SELECT itm_code, SUM(pick_cnf_qty) AS total_out FROM tblpickupline WHERE itm_code = 'A100' AND pick_cnf_on > '2025-03-15' GROUP BY itm_code) pk ON cur.itm_code = pk.itm_code"
+  },
+  {
+    "natural": "closing stock on 31 march 2025",
+    "sql": "SELECT cur.itm_code, cur.inv_qty - COALESCE(pa.total_in, 0) + COALESCE(pk.total_out, 0) AS stock_on_date FROM (SELECT itm_code, SUM(inv_qty) AS inv_qty FROM tblinventory WHERE inv_qty > 0 AND inv_id IN (SELECT MAX(inv_id) FROM tblinventory GROUP BY itm_code, barcode_id) GROUP BY itm_code) cur LEFT JOIN (SELECT itm_code, SUM(pa_qty) AS total_in FROM tblputawayline WHERE pa_cnf_on > '2025-03-31' GROUP BY itm_code) pa ON cur.itm_code = pa.itm_code LEFT JOIN (SELECT itm_code, SUM(pick_cnf_qty) AS total_out FROM tblpickupline WHERE pick_cnf_on > '2025-03-31' GROUP BY itm_code) pk ON cur.itm_code = pk.itm_code"
+  },
+  {
+    "natural": "what was total inventory quantity on 1 april 2025",
+    "sql": "SELECT SUM(cur.inv_qty - COALESCE(pa.total_in, 0) + COALESCE(pk.total_out, 0)) AS total_qty_on_date FROM (SELECT itm_code, SUM(inv_qty) AS inv_qty FROM tblinventory WHERE inv_qty > 0 AND inv_id IN (SELECT MAX(inv_id) FROM tblinventory GROUP BY itm_code, barcode_id) GROUP BY itm_code) cur LEFT JOIN (SELECT itm_code, SUM(pa_qty) AS total_in FROM tblputawayline WHERE pa_cnf_on > '2025-04-01' GROUP BY itm_code) pa ON cur.itm_code = pa.itm_code LEFT JOIN (SELECT itm_code, SUM(pick_cnf_qty) AS total_out FROM tblpickupline WHERE pick_cnf_on > '2025-04-01' GROUP BY itm_code) pk ON cur.itm_code = pk.itm_code"
+  },
+  {
+    "natural": "show the stock on 22 May 2026 grouped by item",
+    "sql": "SELECT i.itm_code, SUM(i.inv_qty) AS total_qty FROM tblinventory i JOIN ( SELECT itm_code, SUM(pa_qty) AS total_in FROM tblputawayline WHERE pa_cnf_on <= '2026-05-22' GROUP BY itm_code ) pa ON i.itm_code = pa.itm_code LEFT JOIN ( SELECT itm_code, SUM(pick_cnf_qty) AS total_out FROM tblpickupline WHERE pick_cnf_on <= '2026-05-22' GROUP BY itm_code ) pk ON i.itm_code = pk.itm_code WHERE i.inv_qty > 0 AND i.inv_id IN ( SELECT MAX(inv_id) FROM tblinventory GROUP BY itm_code, barcode_id ) GROUP BY i.itm_code",
+    "note": "Auto-learned from critic critic"
+  },
+  {
+    "natural": "Show the Number Of Pending Outbound Orders",
+    "sql": "SELECT COUNT(*) FROM tblpreoutboundline WHERE status_id NOT IN (59) AND is_deleted = 0",
+    "note": "Auto-learned from critic retry"
+  },
+  {
+  "natural": "show items currently in quality check",
+  "sql": "SELECT DISTINCT tblpickupline.item_text FROM tblpickupheader INNER JOIN tblpickupline ON tblpickupheader.ref_doc_no = tblpickupline.ref_doc_no WHERE tblpickupline.status_text = 'In Quality'",
+  "note":"currently in quality check actually comes from tblpickupline.status_text = 'In Quality' — quality is a status on the pick line, not a separate QC table at all."
+  },
+  {
+  "natural": "current stock quantity grouped by items",
+  "sql": "SELECT itm_code, SUM(inv_qty) AS total_qty FROM tblinventory WHERE inv_qty > 0 AND inv_id IN (SELECT MAX(inv_id) FROM tblinventory GROUP BY itm_code, barcode_id) GROUP BY itm_code ORDER BY total_qty DESC"
+  }
+]

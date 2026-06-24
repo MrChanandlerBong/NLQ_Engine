@@ -1,0 +1,188 @@
+{
+  "confirmed_inbound": {
+    "formula": "status_id = 24 in tblinboundheader",
+    "description": "status_id 24 = confirmed status for inbound orders in WMS",
+    "tables": ["tblinboundheader"],
+    "aliases": ["inbound confirmed", "confirmed inbound orders", "inbound confirmation"]
+  },
+  "delivered_outbound": {
+    "formula": "status_id = 59 in tbloutboundheader",
+    "description": "status_id 59 = delivered status for outbound orders in WMS",
+    "tables": ["tbloutboundheader"],
+    "aliases": ["outbound delivered", "delivered outbound orders", "outbound delivery"]
+  },
+  "failed_orders": {
+    "formula": "processed_status_id = 100 in tblinboundheader or tbloutboundheader",
+    "description": "processed_status_id tracks middleware processing status. 10 = success, 100 = failure. tblinboundheader = inbound, tbloutboundheader = outbound.",
+    "tables": ["tblinboundheader", "tbloutboundheader"],
+    "aliases": ["failed inbound orders", "failed outbound orders", "order failure", "processing failed"]
+  },
+  "pushed_to_sap": {
+    "formula": "sap_flag = 0 in tblgrheader means pushed. NULL means not pushed.",
+    "description": "sap_flag=0 means the record has been pushed to SAP. NULL means not yet pushed. Counter-intuitive — 0 is pushed, not unpushed.",
+    "tables": ["tblgrheader"],
+    "aliases": ["SAP push", "sent to SAP", "SAP flag", "SAP integration"]
+  },
+  "inventory_report": {
+    "formula": "SELECT * FROM tblinventory WHERE ref_field_4 > 0 AND inv_id IN (SELECT MAX(inv_id) FROM tblinventory GROUP BY itm_code, barcode_id)",
+    "description": "Latest inventory record per item+barcode combination with positive quantity. ref_field_4 > 0 filters out zero/negative stock.",
+    "tables": ["tblinventory"],
+    "aliases": ["current inventory", "stock report", "available inventory", "live inventory", "stock on hand", "on hand"]
+  },
+  "item_master": {
+    "formula": "EXISTS (SELECT 1 FROM tblimbasicdata1 WHERE itm_code = '...')",
+    "description": "tblimbasicdata1 is the item master table. itm_code is the item number field.",
+    "tables": ["tblimbasicdata1"],
+    "aliases": ["item masters", "available in masters", "item exists", "item available", "item catalog", "product master"]
+  },
+  "inbound_order_number": {
+    "formula": "ref_doc_no in tblgrheader",
+    "description": "ref_doc_no is the inbound order/GRN reference number in tblgrheader",
+    "tables": ["tblgrheader"],
+    "aliases": ["inbound orderno", "GRN number", "inbound ref", "order number inbound"]
+  },
+  "outbound_order_quantity": {
+    "formula": "SUM(ord_qty) FROM tblpreoutboundline WHERE ship_to_code = '...'",
+    "description": "ord_qty is the order quantity column in tblpreoutboundline. ship_to_code is the customer number field (numeric ID, not name).",
+    "tables": ["tblpreoutboundline"],
+    "aliases": ["order quantity outbound", "total outbound qty", "outbound qty"]
+  },
+  "picking_report": {
+    "formula": "SELECT * FROM tblpickupheader WHERE pick_ctd_on >= DATEADD(MONTH, -1, GETDATE())",
+    "description": "tblpickupheader is the picking header table. tblpickupline is the line-level table with per-item picking data. pick_ctd_on is the created-on date column.",
+    "tables": ["tblpickupheader", "tblpickupline"],
+    "aliases": ["pick report", "picking activity", "picks", "picking data"]
+  },
+  "putaway_report": {
+    "formula": "SELECT * FROM tblputawayline WHERE pa_ctd_on >= DATEADD(MONTH, -1, GETDATE())",
+    "description": "tblputawayline is the putaway table. pa_ctd_on is the created-on date column.",
+    "tables": ["tblputawayline"],
+    "aliases": ["putaway activity", "putaway data", "put away report"]
+  },
+
+  "_comment_movement": "=== MOVEMENT / ACTIVITY TERMS ===",
+
+  "slow_movers": {
+    "formula": "SELECT itm_code, SUM(dlv_qty) AS total_dispatched FROM tbloutboundline WHERE dlv_ctd_on >= DATEADD(MONTH, -6, GETDATE()) GROUP BY itm_code ORDER BY total_dispatched ASC",
+    "description": "Slow movers = items with low outbound dispatch activity. Use tbloutboundline which tracks actual deliveries. dlv_qty is delivery quantity. dlv_ctd_on is the delivery date. ORDER BY ASC gives least-dispatched items first.",
+    "tables": ["tbloutboundline", "tblinventory"],
+    "aliases": ["slow moving", "slowest moving", "slow mover", "slowest mover", "least moved", "low activity items", "dead stock", "non-moving", "dormant items", "stale inventory", "aging inventory", "no movement", "low movement"]
+  },
+  "fast_movers": {
+    "formula": "SELECT itm_code, SUM(dlv_qty) AS total_dispatched FROM tbloutboundline WHERE dlv_ctd_on >= DATEADD(MONTH, -6, GETDATE()) GROUP BY itm_code ORDER BY total_dispatched DESC",
+    "description": "Fast movers = items with high outbound dispatch activity. Use tbloutboundline which tracks actual deliveries. ORDER BY DESC gives most-dispatched items first.",
+    "tables": ["tbloutboundline"],
+    "aliases": ["fast moving", "fastest moving", "fast mover", "fastest mover", "most moved", "high activity items", "top selling", "best sellers", "hot items", "high turnover"]
+  },
+  "dispatch_activity": {
+    "formula": "SELECT * FROM tbloutboundline WHERE dlv_ctd_on >= DATEADD(DAY, -N, GETDATE())",
+    "description": "tbloutboundline tracks actual dispatched/shipped goods. dlv_ctd_on is the dispatch date. dlv_qty is dispatched quantity. Use this for sold, shipped, dispatched queries.",
+    "tables": ["tbloutboundline"],
+    "aliases": ["dispatched", "shipped items", "sold items", "dispatch report", "shipment report", "delivery report"]
+  },
+  "never_picked": {
+    "formula": "SELECT i.itm_code FROM tblinventory i LEFT JOIN tblpickupline p ON i.itm_code = p.itm_code WHERE p.itm_code IS NULL",
+    "description": "Items that exist in inventory but have never been picked. LEFT JOIN tblinventory to tblpickupline, filter WHERE pickup side IS NULL.",
+    "tables": ["tblinventory", "tblpickupline"],
+    "aliases": ["never picked", "never been picked", "zero picks", "no picks", "unpicked"]
+  },
+  "never_dispatched": {
+    "formula": "SELECT i.itm_code FROM tblinventory i LEFT JOIN tbloutboundline o ON i.itm_code = o.itm_code WHERE o.itm_code IS NULL",
+    "description": "Items that exist in inventory but have never been dispatched/sold. LEFT JOIN tblinventory to tbloutboundline, filter WHERE outbound side IS NULL.",
+    "tables": ["tblinventory", "tbloutboundline"],
+    "aliases": ["never dispatched", "never sold", "never shipped", "zero sales", "no dispatch"]
+  },
+
+  "_comment_receiving": "=== RECEIVING / GOODS RECEIPT ===",
+
+  "goods_receipt": {
+    "formula": "SELECT * FROM tblgrheader WHERE gr_ctd_on >= DATEADD(DAY, -N, GETDATE())",
+    "description": "tblgrheader is the goods receipt header. tblgrline is the line-level detail per item received. gr_ctd_on is the GR created date.",
+    "tables": ["tblgrheader", "tblgrline"],
+    "aliases": ["goods receipt", "GR report", "received goods", "incoming goods", "goods received"]
+  },
+  "pending_putaway": {
+    "formula": "Items received (tblgrheader/tblgrline) but not yet put away (no matching record in tblputawayline with confirmed status)",
+    "description": "Items that have been goods-receipted but not yet put away in storage bins. Cross-reference tblgrline with tblputawayline.",
+    "tables": ["tblgrline", "tblputawayline"],
+    "aliases": ["pending putaway", "awaiting putaway", "not put away", "unputaway", "putaway pending"]
+  },
+
+  "_comment_quality": "=== QUALITY ===",
+
+  "quality_check": {
+    "formula": "SELECT * FROM tblqualityheader WHERE qc_ctd_on >= DATEADD(DAY, -N, GETDATE())",
+    "description": "tblqualityheader is the QC header table. tblqualityline is the line detail with per-item QC results. qc_ctd_on is QC created date.",
+    "tables": ["tblqualityheader", "tblqualityline"],
+    "aliases": ["quality check", "QC report", "quality report", "inspection", "quality inspection", "QC status", "quality hold", "under QC"]
+  },
+
+  "_comment_staging": "=== STAGING ===",
+
+  "staging_report": {
+    "formula": "SELECT * FROM tblstagingheader WHERE st_ctd_on >= DATEADD(DAY, -N, GETDATE())",
+    "description": "tblstagingheader tracks GR orders in staging area before putaway. tblstagingline is the line detail.",
+    "tables": ["tblstagingheader", "tblstagingline"],
+    "aliases": ["staging report", "staging area", "in staging", "staged items", "staging status"]
+  },
+
+  "_comment_bin": "=== BINS / LOCATIONS ===",
+
+  "empty_bins": {
+    "formula": "SELECT st_bin FROM tblstoragebin WHERE st_bin NOT IN (SELECT DISTINCT cnf_st_bin FROM tblputawayline WHERE is_deleted = 0)",
+    "description": "Storage bins that have no active putaway records. May need to cross-check with tblinventory for current stock.",
+    "tables": ["tblstoragebin", "tblputawayline"],
+    "aliases": ["empty bins", "free bins", "available bins", "vacant bins", "open locations", "empty locations"]
+  },
+  "bin_utilization": {
+    "formula": "Count of items or putaway records per storage bin from tblputawayline grouped by cnf_st_bin",
+    "description": "How many items are stored per bin. cnf_st_bin in tblputawayline is the confirmed storage bin. Join with tblstoragebin for bin metadata.",
+    "tables": ["tblstoragebin", "tblputawayline", "tblinventory"],
+    "aliases": ["bin utilization", "bin occupancy", "bin usage", "storage utilization", "bin fill", "capacity"]
+  },
+
+  "_comment_orders": "=== ORDER STATUS ===",
+
+  "pending_orders": {
+    "formula": "SELECT * FROM tblpreoutboundline WHERE is_completed = 0 AND is_cancelled = 0 AND is_deleted = 0",
+    "description": "Pre-outbound orders that are not yet completed or cancelled. is_completed=0 means still in process.",
+    "tables": ["tblpreoutboundline"],
+    "aliases": ["pending orders", "open orders", "incomplete orders", "active orders", "orders in progress", "backlog"]
+  },
+  "cancelled_orders": {
+    "formula": "SELECT * FROM tblpreoutboundline WHERE is_cancelled = 1",
+    "description": "Pre-outbound orders that have been cancelled. is_cancelled=1.",
+    "tables": ["tblpreoutboundline"],
+    "aliases": ["cancelled orders", "canceled orders", "order cancellation", "cancelled"]
+  },
+
+  "_comment_productivity": "=== PRODUCTIVITY ===",
+
+  "picker_productivity": {
+    "formula": "SELECT pick_cnf_by, COUNT(*) AS pick_count, SUM(pick_cnf_qty) AS total_qty FROM tblpickupline WHERE pick_cnf_on >= DATEADD(DAY, -N, GETDATE()) GROUP BY pick_cnf_by ORDER BY total_qty DESC",
+    "description": "Picker performance measured by confirmed picks. pick_cnf_by is the picker user ID. pick_cnf_qty is confirmed pick quantity. pick_cnf_on is confirmation date.",
+    "tables": ["tblpickupline", "tblhhtuser"],
+    "aliases": ["picker productivity", "picker performance", "top picker", "best picker", "who picked the most", "pick rate", "picker efficiency"]
+  },
+  "putaway_productivity": {
+    "formula": "SELECT pa_cnf_by, COUNT(*) AS putaway_count, SUM(pa_qty) AS total_qty FROM tblputawayline WHERE pa_ctd_on >= DATEADD(DAY, -N, GETDATE()) GROUP BY pa_cnf_by ORDER BY total_qty DESC",
+    "description": "Putaway operator performance. pa_cnf_by is the operator. pa_qty is putaway quantity. pa_ctd_on is created date.",
+    "tables": ["tblputawayline", "tblhhtuser"],
+    "aliases": ["putaway productivity", "putaway performance", "who put away the most", "putaway rate"]
+  },
+
+  "_comment_throughput": "=== THROUGHPUT / VOLUME ===",
+
+  "inbound_volume": {
+    "formula": "SELECT CAST(gr_ctd_on AS DATE) AS day, COUNT(*) AS gr_count FROM tblgrheader GROUP BY CAST(gr_ctd_on AS DATE) ORDER BY day DESC",
+    "description": "Daily inbound volume measured by goods receipt count. gr_ctd_on is the receipt date.",
+    "tables": ["tblgrheader"],
+    "aliases": ["inbound volume", "receiving volume", "inbound throughput", "daily receiving", "GR volume", "receipts per day"]
+  },
+  "outbound_volume": {
+    "formula": "SELECT CAST(dlv_ctd_on AS DATE) AS day, COUNT(*) AS dispatch_count FROM tbloutboundline GROUP BY CAST(dlv_ctd_on AS DATE) ORDER BY day DESC",
+    "description": "Daily outbound volume measured by dispatch count. dlv_ctd_on is the dispatch date.",
+    "tables": ["tbloutboundline"],
+    "aliases": ["outbound volume", "dispatch volume", "outbound throughput", "daily dispatch", "shipments per day", "daily sales"]
+  }
+}

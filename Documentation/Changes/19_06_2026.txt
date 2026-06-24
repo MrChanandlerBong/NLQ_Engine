@@ -1,0 +1,196 @@
+19 June 2026 — Vector Store Migration: ChromaDB → Qdrant
+==========================================================
+
+SUMMARY
+-------
+Replaced ChromaDB with Qdrant as the vector storage backend for all three
+RAG collections (table_descriptions, column_descriptions, training_pairs).
+
+This is a backend-only swap. No changes to routes.py, query_head.py,
+prompt_builder.py, or training_runner.py — all 7 public functions in store.py
+keep identical signatures and return types.
+
+
+WHY THE MIGRATION
+-----------------
+ChromaDB worked fine at the current scale (~22 tables, ~1,200 columns, 161
+training pairs). The problems are what happens at full production scale:
+300 tables × ~60 columns = ~18,000 column vectors, plus table descriptions
+and training pairs.
+
+Three specific failure modes drove this decision:
+
+1. CORRUPTION ON CRASH
+   ChromaDB uses SQLite + HNSW files that are not transactionally linked.
+   If the process dies mid-write during /connect (which re-indexes everything),
+   the SQLite metadata can get out of sync with the HNSW index files. This
+   leaves the collection in a state where ChromaDB thinks it has N vectors
+   but the index only has M — queries silently return wrong results or crash.
+
+   The fix was always "delete chroma_data/ and re-run /connect", which works
+   but means the system is down until re-indexing completes. At 18k vectors
+   that's 10-15 minutes of downtime.
+
+   Qdrant uses WAL-based persistence. Writes are journaled before being
+   applied to the index. A crash mid-write recovers cleanly on restart —
+   either the write completes or it doesn't, no half-states.
+
+2. SLOW RE-INDEXING
+   ChromaDB's delete-then-add pattern (which store.py used on every /connect)
+   requires fetching all existing IDs, issuing a bulk delete, waiting for the
+   HNSW index to rebuild, then inserting fresh data. For the column collection
+   at 18k vectors, the delete step alone takes 15-20 seconds because ChromaDB
+   walks the HNSW graph to remove each vector.
+
+   Qdrant's _recreate_collection() drops the entire collection and creates a
+   fresh one in ~5ms. The old data is gone instantly — no per-vector cleanup.
+   This makes /connect significantly faster at scale.
+
+3. NO PAYLOAD FILTERING
+   ChromaDB supports basic metadata filtering via where= clauses, but they're
+   evaluated after the vector search (post-filter), not before. This means you
+   can't efficiently ask "find the 5 most relevant columns, but only from
+   tables in warehouse WH-212" without retrieving all results and filtering
+   client-side.
+
+   Qdrant supports pre-filtered vector search with indexed payloads. This is
+   not used yet, but it's the foundation for multi-warehouse / multi-plant
+   deployments where RAG results need to be scoped to the user's context.
+   With ChromaDB, adding this feature would require either multiple collections
+   per warehouse (collection explosion) or post-filter hacks that degrade
+   recall at high top_k values.
+
+
+WHAT CHANGED
+------------
+One file replaced:
+  backend/knowledge/store.py
+
+One directory added (created on first /connect):
+  backend/knowledge/qdrant_data/
+
+One directory deprecated (safe to delete after verifying Qdrant works):
+  backend/knowledge/chroma_data/
+
+Dependency swap:
+  REMOVE: chromadb
+  ADD:    qdrant-client>=1.18.0
+
+
+TECHNICAL DETAILS
+-----------------
+
+1. CLIENT MODE: LOCAL/EMBEDDED
+   Qdrant runs in-process, no server needed. The client is initialized with
+   a path to a local directory (qdrant_data/), same pattern as ChromaDB's
+   PersistentClient. No Docker, no separate process, no port binding.
+
+   Code: QdrantClient(path="backend/knowledge/qdrant_data")
+
+2. DISTANCE METRIC: COSINE (was L2)
+   ChromaDB defaulted to L2 (squared Euclidean distance). Lower = more
+   relevant. Range: 0 to infinity.
+
+   Qdrant is configured with COSINE similarity. Higher = more relevant.
+   Range: 0.0 (orthogonal) to 1.0 (identical).
+
+   This required two conversion points in the code:
+
+   a) retrieve_relevant_columns() returns "score" as (1 - cosine_score)
+      so that format_columns_for_prompt() still displays "distance: 0.182"
+      with lower = better. Downstream prompt injection is unchanged.
+
+   b) retrieve_training_examples() previously converted L2 distance to
+      similarity via: similarity = max(0, 1 - distance/2), threshold 0.3.
+      With cosine, the score IS the similarity, so no conversion needed.
+      Qdrant's native score_threshold=0.3 replaces the Python-side filter.
+
+3. POINT IDs: DETERMINISTIC UUID5
+   ChromaDB used string IDs directly (table names for tables, "table.column"
+   for columns, "tp_001" for training pairs).
+
+   Qdrant supports string IDs but they must be valid UUIDs. The migration uses
+   UUID5 (SHA-1 based, deterministic) with namespace + key:
+     _deterministic_id("table", "tblinventory")  → always same UUID
+     _deterministic_id("column", "tblinventory.itm_code") → always same UUID
+
+   Same input always produces the same UUID, so re-indexing doesn't create
+   duplicates. The actual table/column names are stored in the payload for
+   retrieval.
+
+4. ATOMIC REINDEX
+   The old pattern:
+     existing = collection.get()
+     collection.delete(ids=existing["ids"])
+     collection.add(...)
+
+   The new pattern:
+     client.delete_collection("table_descriptions")
+     client.create_collection("table_descriptions", ...)
+     client.upsert(...)
+
+   Drop + create is atomic from the application's perspective. If the process
+   crashes between delete_collection and create_collection, the collection
+   simply doesn't exist — _ensure_collection() will recreate it on the next
+   query, returning empty results (safe degradation) until /connect runs again.
+
+5. BATCH UPSERT FOR COLUMNS
+   At 18k column vectors, a single upsert call with all points works but
+   causes a memory spike. The migration chunks column upserts into batches
+   of 500 points. Table descriptions and training pairs are small enough
+   to upsert in a single call.
+
+6. EMBEDDING: NO CHANGE
+   Same nomic-embed-text via Ollama. Same 768-dim vectors. Same batched
+   embedding logic. Same num_ctx=8192. The _embed, _embed_one, and
+   _embed_batched functions are copied verbatim from the ChromaDB version.
+
+
+WHAT DID NOT CHANGE
+-------------------
+- routes.py: imports index_descriptions, index_columns from store — same names
+- query_head.py: imports retrieve_relevant_tables, retrieve_relevant_columns,
+  format_columns_for_prompt, retrieve_training_examples — same names, same
+  return types
+- training_runner.py: imports index_training_pairs — same name
+- usage_tracker.py: has its own SQLite + numpy embedding — completely separate
+  from store.py, unaffected by this migration
+- schema_enrichment.json: unchanged, still the input to index_descriptions()
+- training_pairs.json: unchanged, still the input to index_training_pairs()
+- All embedding logic: same model, same Ollama calls, same batch sizes
+
+
+MIGRATION STEPS
+---------------
+1. pip install qdrant-client
+2. pip uninstall chromadb (optional — can coexist, just wastes disk)
+3. Replace backend/knowledge/store.py with the new version
+4. Run /connect (re-embeds everything into qdrant_data/)
+5. Test canary queries:
+   - "which items have never been picked"
+   - "top 10 slowest moving items last 6 months"
+   - "show putaway records for a month" (then follow-up to test history)
+6. Delete backend/knowledge/chroma_data/ once verified
+
+
+RISK ASSESSMENT
+---------------
+LOW RISK. Reasoning:
+
+- Drop-in replacement with zero API surface changes
+- Same embedding model, same vectors, same semantic results
+- Qdrant's local mode is as dependency-light as ChromaDB (single pip package)
+- If Qdrant somehow fails, reverting is: restore old store.py, pip install
+  chromadb, run /connect. Data is re-embedded from source files, not stored
+  exclusively in the vector DB.
+- The only behavioral difference users might notice: cosine similarity scores
+  in debug logs will be 0-1 scale instead of L2 distances. No functional impact.
+
+
+FUTURE UNLOCKED BY THIS MIGRATION
+----------------------------------
+1. Multi-warehouse scoping — payload filters on wh_id during vector search
+2. Incremental indexing — upsert individual tables without full reindex
+3. Collection snapshots — Qdrant supports point-in-time snapshots for backup
+4. Hybrid search — Qdrant supports BM25 + vector fusion (when/if needed for
+   keyword-heavy WMS jargon that embeddings miss)
