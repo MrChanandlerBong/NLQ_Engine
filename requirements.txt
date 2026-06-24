@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+sqlalchemy
+pyodbc
+qdrant-client
+ollama
+python-docx
+openpyxl
+pandas
+requests
+python-dotenv
